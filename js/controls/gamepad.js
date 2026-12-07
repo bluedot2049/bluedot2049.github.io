@@ -295,6 +295,12 @@ export function bindGamepad({ player, photo, ui, desk, party, cues, ambience, en
     const { on, pr, rl } = M;
     const A = confirmPos(), B = backPos(), pt = party(), open = desk.busy() || desk.paused() || mapShown();
     const painting = player.focus?.kind === 'painting';
+    // 進門的遊戲說明（zones/gallery/welcome.js）開著：角色不走不轉，A、B 都是確認
+    if (document.querySelector('#welcome.show')) {
+      player.setPad(0, 0);
+      if (K.pr(A) || K.pr(B)) tap('Enter', 'Enter');
+      return;
+    }
     player.setPad(lx, ly);
     if (wheelAt) desk.wheel.aim(rx, ry);
     else player.padLook(yawV, pitchV, dt);

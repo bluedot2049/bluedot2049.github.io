@@ -7,6 +7,8 @@
 import { key, is } from './keymap.js';
 import { padBtn } from './gamepad.js';
 import { UNIT, MAX, money, OPEN } from '../save/purse.js';
+import { showGuideCard, closeGuideCard, atEl } from './guidecard.js';
+import { pref } from '../save/prefs.js';
 
 // 現在用哪一種操作：手把 pad（body.pad，gamepad.js）、電腦 desk（body.desk，ui.js）、其他是手機 touch
 export function kind() {
@@ -48,7 +50,8 @@ const btn = (k, desk, pad) => (k === 'pad' ? padBtn(pad) : key(desk));
 
 // 每一則：acts 教到哪些功能（keymap.js 的 id）；text(k, c) 回傳那種操作要說的字，null 就是那種操作不說；
 // id(k) 存在 tipsSeen 的名字（預設「名字-操作」，舊的照舊）；demo、on 示範圖（demos.js）；btn 說的時候讓那顆亮；
-// calm 有空再說（照表上的順序）；need(c) 這時候說得上（按鈕看得到、有人在旁邊…）；ms 至少停多久
+// calm 有空再說（照表上的順序）；need(c) 這時候說得上（按鈕看得到、有人在旁邊…）；ms 至少停多久；
+// card 不用上緣那行，用指引卡（guidecard.js）：{ title, lines(k), at(c) 指著哪裡, until(c) 做了就收 }，一台裝置一次（不分操作），確認或做了才記成看過
 const L = {
   // ── 進門（main.js 的 entry 量走了多遠）──
   move: { acts: ['fwd', 'back', 'left', 'right'], ms: 6000, demo: 'walk', on: '#joy', text: (k, c) => say([how(k, c), '移動']) },
@@ -67,13 +70,17 @@ const L = {
   eyeFollow: { acts: [], ms: 5000, id: (k) => `eye-follow-${k}`, text: (k) => `靠近黑眼　${k === 'touch' ? '點擊「跟著」' : say([btn(k, 'interact', -1), '跟隨'])}` },
   // 電腦越肩第一次鎖住滑鼠
   locked: { acts: ['cursor'], ms: 5000, text: (k) => (k === 'desk' ? say([`按住 ${key('cursor')}`, '顯示游標'], ['Esc', '暫停選單']) : null) },
-  // 第一次拍到照片（不是存檔、隊友傳來的）
-  pack: { acts: ['pack'], ms: 4000, btn: '#pack-btn', text: (k) => say([k === 'touch' ? '點擊發光按鈕' : btn(k, 'pack', 8), '開啟行囊查看照片']) },
+  // 第一次拍到照片（不是存檔、隊友傳來的），放下相機以後（main.js 的 packLater）：指引卡指著行囊鈕，打開行囊就收
+  pack: { acts: ['pack'], ms: 4000, btn: '#pack-btn', text: (k) => say([k === 'touch' ? '點擊發光按鈕' : btn(k, 'pack', 8), '開啟行囊查看照片']),
+    card: { title: '照片', lines: (k) => ['拍攝的照片收在行囊中', k === 'desk' ? `${key('pack')} 開啟行囊，選取後可存到裝置` : '選取後可存到裝置'],
+      at: () => atEl('#pack-btn')(), until: () => !!document.querySelector('#pack-card:not([hidden])') } },
   // 舉起獵魔III、還沒鎖過東西（photo.js 的 enter）：R 或點畫面鎖住準心底下的，對焦一直跟著它
   track: { acts: ['refocus'], ms: 4500,
     text: (k) => (k === 'touch' ? say(['點擊畫面', '鎖定追焦']) : say([btn(k, 'refocus', 5), '鎖定追焦'])) },
-  // 第一次照完鏡子走開
-  save: { acts: ['save'], ms: 4500, btn: '#pack-btn', text: (k) => (k === 'desk' ? `${say([key('save'), '存檔／讀檔'])}　可換裝置繼續遊玩` : '行囊中可存檔／讀檔　可換裝置繼續遊玩') },
+  // 第一次照完鏡子走開（存過靈魂相片的不說）：指引卡指著鏡子，回去按存檔就收。電腦另外寫直接開存讀檔頁的鍵
+  save: { acts: ['save'], ms: 4500, need: () => !pref('packed'), text: (k) => (k === 'desk' ? `${say([key('save'), '存檔／讀檔'])}　可換裝置繼續遊玩` : '行囊中可存檔／讀檔　可換裝置繼續遊玩'),
+    card: { title: '存檔', lines: (k) => ['進度自動保存於此裝置', '更換裝置時，於鏡子前按「存檔」拍攝靈魂相片', '在新裝置讀取此照片即可繼續', k === 'desk' && `${key('save')} 開啟存讀檔`].filter(Boolean),
+      at: (c) => c.mirrorAt?.() ?? null, until: () => !!document.querySelector('#selfie:not([hidden])') } },
   // ── 有空再說（照這個順序，一次一則）──
   wheel: { calm: true, acts: ['wheel'], btn: '#emote-btn', need: () => shown('#emote-btn'),
     text: (k) => (k === 'touch' ? say(['點擊發光按鈕', '開啟表情盤']) : say([btn(k, 'wheel', 4), '開啟表情盤'])) },
@@ -130,9 +137,24 @@ const idOf = (name, k) => L[name].id?.(k) ?? `${name}-${k}`;
 export function teach(name) {
   const l = L[name], k = kind();
   if (!l || !c || (l.need && !l.need(c))) return false;
+  if (l.card) return card(name, l, k);
   const text = l.text(k, c);
   if (!text) return false;
   const ok = c.ui.tip(idOf(name, k), text, l.ms ?? 4000, l.demo ? { demo: l.demo, plat: k, on: l.on, lock: c.player.locked } : null);
+  if (ok && l.btn) beckon(l.btn, l.acts);
+  return ok;
+}
+
+// 指引卡：一台裝置說一次（tipsSeen 記 card-名字），開著時那顆鈕照樣亮金；確認或做了那件事才記成看過，
+// 中途關掉網頁的下次還會說
+function card(name, l, k) {
+  const id = `card-${name}`;
+  if (pref('tipsSeen')?.[id] === 'done') return false;
+  c.ui.tipAt = performance.now();
+  const ok = showGuideCard({
+    title: l.card.title, lines: l.card.lines(k), at: () => l.card.at(c), until: () => l.card.until(c),
+    avoid: () => [c.selfRect?.()], onClose: () => c.ui.learned(id),
+  });
   if (ok && l.btn) beckon(l.btn, l.acts);
   return ok;
 }
@@ -141,6 +163,7 @@ export function teach(name) {
 export function taught(name) {
   if (!L[name] || !c) return;
   c.ui.learned(idOf(name, kind()));
+  if (L[name].card) closeGuideCard();
   if (L[name].btn) { const b = document.querySelector(L[name].btn); if (b) unbeckon(b); }
 }
 

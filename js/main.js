@@ -50,6 +50,7 @@ import { is, key, paint } from './controls/keymap.js';
 import { warmDemos } from './controls/demos.js';
 import { warmThumbs } from './avatar/thumbs.js';
 import { bindLessons, teach, taught, tickLessons, kind as inputKind, say } from './controls/lessons.js';
+import { update as guideCardUpdate } from './controls/guidecard.js';
 import { Beast } from './npc/beast.js';
 import { GroundCoins } from './scene/coins.js';
 import { shop, configureShop } from './scene/shop.js';
@@ -438,14 +439,19 @@ async function start() {
 
   // 行囊：存讀檔，右上角那顆鈕。拍存檔只在鏡子前；朋友寄的明信片哪裡都能試穿
   const atMirror = () => player.focus?.kind === 'mirror' && ui.dress.classList.contains('open');
+  // 請鏡子裡的眼睛拍一張：面板先收起來，全身照整個畫面重新取景（拉近過的退回全身在 selfie.start），拍完再打開。
+  // 鏡子面板上的「存檔」（電腦、平板在標題列，手機是畫面上的 #save-btn）一律印上存檔；行囊的存讀檔頁還能挑只拍照片
+  function saveAtMirror(withCode = true) {
+    if (!atMirror()) return;
+    ui.hideDress();
+    frameMirror();
+    if (!selfie.start(withCode)) ui.showDress();
+  }
+  for (const b of document.querySelectorAll('[data-save]')) b.addEventListener('click', () => saveAtMirror(true));
   const pack = new Pack({
     canSelfie: atMirror,
     // 請鏡子裡的眼睛拍一張：面板先收起來，全身照整個畫面重新取景（拉近過的退回全身在 selfie.start），拍完再打開
-    onSelfie(withCode) {
-      ui.hideDress();
-      frameMirror();
-      if (!selfie.start(withCode)) ui.showDress();
-    },
+    onSelfie: (withCode) => saveAtMirror(withCode),
     onView: () => applyViewOffset(),
     onTryOn(L) {
       if (atMirror()) getCreator().then((c) => { if (atMirror()) c.set(L, true); }).catch(() => {});
@@ -1166,9 +1172,21 @@ async function start() {
     together: () => !!party?.together,
     calm: () => !entry.armed && !player.focus && !player.pending && !player.boarding && !photo.active && !selfie.active
       && !player.cardOpen() && !pack.isOpen && !ui.hintCur && !document.querySelector('#dress.open, #list.open'),
+    // 指引卡（guidecard.js）要指的地方、要讓開的角色：投影到畫面上的方框，看不到回 null
+    mirrorAt: () => world.mirror ? screenBox(world.mirror.x, 1.0, 1.8, world.mirror.z, 0.5) : null,
+    selfRect: () => screenBox(player.pos.x, player.pos.y, player.pos.y + 1.7, player.pos.z, 0.45),
   });
-  // ?debug：__lessons.next() 不等時間、照順序說下一則「有空再說」（tools/teach-test.mjs）
-  if (params.has('debug')) window.__lessons = { next: () => tickLessons(true) };
+  // 世界裡一段直立的東西（x、z，從 y0 到 y1，左右各 half 公尺）在畫面上的方框；在鏡頭後面、整個在畫面外回 null
+  function screenBox(x, y0, y1, z, half) {
+    const v = new THREE.Vector3(), r = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(half);
+    const pts = [[0, y0], [0, y1]].flatMap(([, y]) => [1, -1].map((s) => v.set(x + r.x * s, y, z + r.z * s).project(camera).clone()));
+    if (pts.some((p) => p.z > 1)) return null;
+    const xs = pts.map((p) => (p.x + 1) / 2 * innerWidth), ys = pts.map((p) => (1 - p.y) / 2 * innerHeight);
+    const b = { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+    return b.right < 0 || b.left > innerWidth || b.bottom < 0 || b.top > innerHeight ? null : b;
+  }
+  // ?debug：__lessons.next() 不等時間、照順序說下一則「有空再說」（tools/teach-test.mjs）；__lessons.teach('save') 直接說那一則
+  if (params.has('debug')) window.__lessons = { next: () => tickLessons(true), teach };
   // 進門的教學：走 → 轉視角（lessons.js 的 move、look）。每種操作分開記學會了沒；手把第一次接上（gamepad.js）從走開始再教一次手把的
   const entry = {
     armed: false, kind: null, walked: 0, x: player.pos.x, z: player.pos.z, looked: new Set(), moved: new Set(), mirror: false,
@@ -1268,7 +1286,9 @@ async function start() {
   // 做過的事（progress.js 的 tour）：來過哪一區、拍過照。前廳的問號立牌照這個決定說什麼、題目長出哪幾題
   markTour(zone);
   // 第一次拍到照片：說照片在行囊（lessons.js 的 pack）
-  addEventListener('photoadd', (e) => { const k = e.detail?.kind; if (!k?.endsWith('-save') && k !== 'mate') { markTour('photo'); teach('pack'); } });
+  // 第一次拍到照片：放下相機、拍好的那張看完以後才出指引卡（lessons.js 的 pack），不在按快門的當下跳
+  let packLater = false;
+  addEventListener('photoadd', (e) => { const k = e.detail?.kind; if (!k?.endsWith('-save') && k !== 'mate') { markTour('photo'); packLater = true; } });
   // 畫面上點得到的角色（player.tap）：自己（小跳、回頭看鏡頭）和在場的人（揮手）
   player.tappable = () => [{ id: 'self', group: character.group }, ...(mp ? [...mp.others.values()].map((o) => ({ id: o.id, group: o.ch.group })) : [])];
   if (mp) {
@@ -1379,7 +1399,16 @@ async function start() {
     // 鍵照換過的寫（keymap.js、gamepad.js）；作品上架前（ui.js 的 WORKS_OPEN）不提看畫
     // 教學：每種操作（手把、觸控、鍵盤滑鼠）這台裝置說兩次就夠了
     // 教學分兩步：先教走（觸控的示範疊在搖桿上），走過一段還沒轉過視角再教轉（entry，在 tick 裡量走了多遠）
-    else if (!homeDoor) setTimeout(() => (byDoor && lastInput > at) || entry.start(inputKind()), byDoor ? 2600 : 0);
+    // 第一次來的人：門關上、房名出來以後先跳遊戲說明（zones/gallery/welcome.js），玩家關了才教走；開著時角色不能走，所以關了一定教
+    else if (!homeDoor) (async () => {
+      const w = byDoor ? await import('./zones/gallery/welcome.js').catch(() => null) : null;
+      if (w?.welcomeDue(params)) {
+        await new Promise((r) => setTimeout(r, 900));
+        await w.showWelcome({ read: (f) => pack.read(f) });
+        return entry.start(inputKind());
+      }
+      setTimeout(() => (byDoor && lastInput > at) || entry.start(inputKind()), byDoor ? 2600 : 0);
+    })();
     entry.armed = true;
   });
 
@@ -1492,6 +1521,13 @@ async function start() {
     .add('world', 'beast', (dt) => beast.update(dt, camera, player.pos), () => beast.busy)
     .add('world', 'coins', (dt) => coins.update(dt))
     .add('ui', 'shop', () => shop.update())
+    .add('ui', 'guidecard', () => {
+      if (packLater && !photo.active && !selfie.active && !pack.isOpen && !document.querySelector('#ph-result:not([hidden]), #album-view:not([hidden])')) {
+        packLater = false;
+        teach('pack');
+      }
+      guideCardUpdate();
+    })
     .add('ui', 'got', () => got.update())
     // 錢袋子夜補滿（save/purse.js）：第一幀看一次，之後隔五秒看有沒有換天
     .add('world', 'purse', ((t = 5) => (dt) => { if ((t += dt) >= 5) { t = 0; refillDaily(); } })())

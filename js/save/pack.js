@@ -349,12 +349,15 @@ export class Pack {
     for (const c of cells) this.looking.observe(c);
   }
 
+  // 鏡子是存檔點（2026-12-08）：鏡子前照樣能在這裡拍（還能挑只拍照片）；不在鏡子前不放灰掉的鈕，寫存檔點在哪。
+  // 鏡子面板上也有一顆「存檔」，一律印上存檔（main.js 的 saveAtMirror）
   savePage(mirror) {
     const how = mirror ? '請鏡中的眼睛拍一張，存檔印在照片上。換裝置時讀這張就能還原'
-      : '存檔：在前廳鏡前拍。海市明信片只印衣服，讀了穿在自己身上。讀取不限地點';
+      : '進度自動保存於此裝置。更換裝置時，於鏡子前存檔拍攝靈魂相片。海市明信片只印衣服，讀了穿在自己身上';
     return `<p class="pack-how">${how}</p>
       <div class="pack-acts">
-        <button data-act="selfie"${mirror ? '' : ' disabled'}>${icon('orb')}<span>請眼睛拍一張<small>${!mirror ? '在鏡子前才拍得到' : this.withCode ? '印上存檔' : '只拍照片'}</small></span></button>
+        ${mirror ? `<button data-act="selfie">${icon('orb')}<span>請眼睛拍一張<small>${this.withCode ? '印上存檔' : '只拍照片'}</small></span></button>`
+          : `<div class="pack-spot">${icon('orb')}<span>存檔點<small>前廳的鏡子</small></span></div>`}
         <button data-act="read">${icon('card')}<span>從照片讀取<small>鏡中照片、明信片</small></span></button>
       </div>`
       + (mirror ? `<div class="chips pack-opt"><button data-act="code" data-v="1" class="${this.withCode ? 'on' : ''}">印上存檔</button><button data-act="code" data-v="0" class="${this.withCode ? '' : 'on'}">只拍照片</button></div>` : '');

@@ -237,6 +237,71 @@ body.desk :is(#ask, #peek).show { animation-name: guide-up; }
 }
 @media (prefers-reduced-motion: reduce) { :is(#guide, #ask, #peek).show, #guide .keys li, #ask .asks button { animation: none; } }
 
+/* 進門的遊戲說明（welcome.js）：停下來看。外層是透明的墊子（不暗、不糊背景），開著時接住點擊和搖桿；卡片跟立牌那張同一個位置：
+   手機橫拿靠左、直拿貼底，電腦正中。字標在上、門口告示那排圖示和色票 */
+#welcome { position: fixed; inset: 0; z-index: 25; display: none; }
+#welcome.show { display: block; }
+#welcome .notice {
+  position: absolute; left: calc(24px + env(safe-area-inset-left)); top: 50%; transform: translateY(-50%);
+  max-height: calc(100vh / var(--ui, 1) - 24px); overflow-y: auto;
+  background: rgba(16, 11, 9, .94); box-shadow: var(--shadow);
+}
+#welcome.show .notice { animation: guide-in .4s ease-out both; }
+#welcome .mark { display: block; width: 150px; height: auto; margin-bottom: 2px; }
+/* 讀取存檔：確認底下的次要鈕，只有字，不搶確認 */
+#welcome .load {
+  display: flex; align-items: baseline; justify-content: center; gap: 10px; min-height: 40px; margin-top: -4px; padding: 0;
+  font: inherit; font-size: 13px; letter-spacing: .2em; color: var(--gold);
+  background: none; border: 0; cursor: var(--cur-pointer);
+}
+#welcome .load small { font-size: 11.5px; letter-spacing: .08em; color: var(--muted); }
+#welcome .load:hover span, #welcome .load:focus-visible span { color: var(--gold-hi); text-decoration: underline; text-underline-offset: 4px; }
+#welcome .load:disabled { cursor: var(--cur-default); opacity: .6; }
+#welcome .load[hidden] { display: none; }
+#welcome .btn kbd {
+  min-width: 20px; padding: 0 5px; text-align: center; font: 11.5px/1.6 var(--latin); letter-spacing: .04em;
+  color: inherit; border: 1px solid currentColor; border-radius: 2px;
+}
+@media (orientation: portrait) {
+  #welcome .notice {
+    left: 16px; right: 16px; top: auto; bottom: calc(16px + env(safe-area-inset-bottom));
+    width: auto; max-width: 420px; margin: 0 auto; transform: none;
+  }
+  #welcome.show .notice { animation-name: guide-up; }
+}
+body.desk #welcome .notice { left: 50%; right: auto; top: 50%; bottom: auto; transform: translate(-50%, -50%); }
+body.desk #welcome.show .notice { animation-name: guide-mid; }
+@media (orientation: landscape) and (max-height: 560px) {
+  #welcome .tasks li { padding: 7px 0; }
+  #welcome .mark { width: 120px; }
+}
+@media (prefers-reduced-motion: reduce) { #welcome.show .notice, #welcome .tasks li { animation: none; } }
+
+/* 指引卡（guidecard.js）：小卡＋一條金細線。位置每幀由程式寫（left、top），這裡只管長相。
+   外層蓋滿畫面但點得穿；舉相機、面板開著時藏起來（.away），收了再出來 */
+#guidecard { position: fixed; inset: 0; z-index: 22; pointer-events: none; display: none; }
+#guidecard.show { display: block; }
+#guidecard.away { visibility: hidden; }
+#guidecard .lead-line { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; display: none; }
+#guidecard.lined .lead-line { display: block; }
+#guidecard line { stroke: var(--gold); stroke-width: 1; opacity: .8; }
+#guidecard circle { fill: var(--gold); }
+#guidecard .notice {
+  position: absolute; left: 0; top: 0; width: min(330px, calc(100vw - 24px)); gap: 10px; padding: 16px 18px 14px; pointer-events: auto;
+  background: rgba(16, 11, 9, .94); box-shadow: var(--shadow);
+}
+#guidecard.show .notice { animation: guide-up .4s ease-out both; }
+#guidecard .lead { font-size: 14px; }
+#guidecard .lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+#guidecard .lines li { font-size: 13px; line-height: 1.55; letter-spacing: .06em; color: var(--text); }
+#guidecard .enter { min-height: 38px; margin-top: 2px; font-size: 13.5px; }
+@media (orientation: landscape) and (max-height: 500px) {
+  #guidecard .notice { width: 290px; padding: 12px 14px 10px; gap: 8px; }
+  #guidecard .lines li { font-size: 12.5px; }
+  #guidecard .enter { min-height: 34px; }
+}
+@media (prefers-reduced-motion: reduce) { #guidecard.show .notice { animation: none; } }
+
 /* 前廳收音機的面板（radio-card.js）：不是告示那張卡，是收音機本身的面板。位置跟問胖頭一樣（手機橫拿靠左、直拿貼底，電腦長在收音機旁邊）。
    深墨棕的木框（遊戲卡片的底色，木紋很淡）、內圈細金線、四角黃銅螺絲；裡面一條黃銅邊的琥珀刻度窗（跟 radio.js 畫的刻度同一組色），紅指針照 --f，底下一條門口讀取條的色票。
    關著刻度窗是暗的玻璃，開機從裡面亮起來（慢慢的，像燈絲熱起來）。兩顆電木旋鈕：一圈細齒、黃銅蓋、一條指示線，底下刻字；
@@ -1401,7 +1466,7 @@ body:not(.desk) #emote { align-items: center; }
 body:not(.desk):has(#emote.open) :is(#sit-btn, #photo-btn, #say-btn, #pack-btn) { opacity: .2; }
 body.flat :is(#photo-btn, #say-btn, #pack-btn) { display: none; }
 /* 行囊：外圈靠「坐」和相機那一側，照片拍完順手就開。開著時抽屜蓋在這裡，鈕先收起來，關掉用抽屜上的 ✕。
-   換裝鏡子開著時拇指弧都收了，行囊鈕留著（請眼睛拍存檔要站在鏡子前開行囊）：直拿的抽屜蓋住整排，
+   換裝鏡子開著時拇指弧都收了，行囊鈕留著（看照片、讀檔；存檔是旁邊的 #save-btn）：直拿的抽屜蓋住整排，
    鈕站到抽屜上緣、拇指那一邊，跟著抽屜滑上去；橫拿和平板的鏡子是右邊的側欄、搖桿也收了，
    鈕不管搖桿在哪邊都到左下角（「跳」在左邊時的位置），放大成「跳」那一號，在原地冒出來 */
 body:not(.desk) #pack-btn {
@@ -1425,6 +1490,30 @@ body:not(.desk):has(#dress.open) #pack-btn { --a: 90deg; --r: calc(var(--dress-h
 }
 #pack-btn .back { display: none; }
 @keyframes pack-pop { from { opacity: 0; transform: scale(.7); } }
+/* 照鏡子時的存檔鈕（手機，面板沒有標題列；電腦、平板在面板標題列，panels.css 的 .dress-save）：
+   直拿站在抽屜上緣、行囊鈕的另一邊（行囊鈕在拇指弧那邊，搖桿換邊就跟著換）；橫拿面板是右邊的側欄，放在側欄左邊的畫面下緣，右手拇指按得到 */
+#save-btn { display: none; }
+body:has(#dress.open) #save-btn {
+  display: inline-flex; position: fixed; z-index: 20; gap: 8px; min-height: 48px; padding: 0 18px 0 15px;
+  right: max(16px, var(--safe-r, 0px)); left: auto; bottom: calc(var(--dress-h) + 14px);
+  font-size: 14px; letter-spacing: .2em;
+  background: rgba(16, 11, 9, .86); border-color: var(--line);
+  animation: pack-pop .35s cubic-bezier(.3, 1.4, .5, 1) backwards;
+}
+#save-btn span { margin-right: -.2em; }
+body.joy-left:has(#dress.open) #save-btn { right: auto; left: max(16px, var(--safe-l, 0px)); }
+/* 行囊開著時抽屜蓋在鏡子上面，先收起來 */
+body:has(#dress.open):has(#pack-card:not([hidden])) #save-btn { display: none; }
+@media (min-width: 900px), (min-width: 700px) and (min-height: 501px) and (pointer: coarse) {
+  body:has(#dress.open) #save-btn { display: none; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  body:has(#dress.open) #save-btn, body.joy-left:has(#dress.open) #save-btn {
+    display: inline-flex; left: auto; right: calc(var(--panel-w) + 16px); bottom: var(--edge-b, 14px);
+  }
+  body:has(#dress.open):has(#pack-card:not([hidden])) #save-btn { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { #save-btn { animation: none !important; } }
 @media (prefers-reduced-motion: reduce) { body:not(.desk) #pack-btn { transition: opacity .3s; animation: none !important; } }
 /* 360 寬的手機：互動鍵跟搖桿擠過來，22.5° 只剩 3px，往「坐」那邊轉一點，每一顆都還隔 10px 以上 */
 @media (orientation: portrait) and (max-width: 370px) { body:not(.desk) { --a-pack: 18deg; } }

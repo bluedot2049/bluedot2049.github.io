@@ -21,6 +21,7 @@ const PANELS = [
   ['#press.show', 'pad cursor card kao'],
   ['#hollow.show', 'pad kao'],
   ['#guide.show', 'pad cursor card kao'],
+  ['#welcome.show', 'pad cursor card kao esc'],
   ['#peek.show', 'pad cursor card'],
   ['#shop.show', 'pad cursor card'],
   ['#got.show', 'pad cursor card kao'],

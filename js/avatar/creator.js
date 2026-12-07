@@ -3,7 +3,7 @@
 // 捏角色的面板：在鏡子前打開。分三層：上面四顆圓章（本人、臉、穿戴、衣櫃），底下一排部位小格，再下面是選項圖卡。
 // 圖卡是角色換上那一件的小圖（thumbs.js），點了馬上套到角色身上。顏色固定在面板最下面一排，有主色、副色兩個的點左邊切換。
 // 海市攤販賣的東西還沒買到前蓋紅印，點了會說去哪一攤拿。衣櫃頁放三個人、六套衣服（衣服不綁人）和拿到的東西（郵票冊）。
-// 存讀檔是行囊（pack.js），在右上角那排，不在這個面板裡。
+// 存檔：鏡子是存檔點，面板標題列（手機是畫面上的 #save-btn）有一顆「存檔」，main.js 的 saveAtMirror 接；讀檔在行囊（pack.js）。
 // 畫臉是 64 × 64 的格子，畫的途中直接更新角色臉上的貼圖，放開手才存起來、傳給別人。
 import { RACES, OPTIONS, SLIDERS, SKINS, HAT_COLORS, HAIR_COLORS, CLOTH, GIFTS, TINTED_HATS, FACE, FACE_INK, raceOf, randomLook, presetLook, sanitizeLook, encodeFace, decodeFace, unlockedSet, isOpen, lockedBy, optionName, HOODED,
   personOf, outfitOf, dress, samePerson, sameOutfit, raceAllows } from './looks.js';
