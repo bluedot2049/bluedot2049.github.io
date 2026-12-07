@@ -21,10 +21,17 @@ export function hushed(x, z) {
 }
 
 // 主線演到哪：序章（zones/gallery/prologue.js）演完、後面還沒做好時，黑眼清單留一行灰的（guide.js）、演完那一刻上緣出一張字卡。
-// 第一章接上以後 next 改成 true
-export const MAIN = { first: 'prologue', next: false };
+// 第一章接上以後 next 改成 true。open：主線開放了沒（2026-12-07 收起來，做完再開）；
+// 關著的時候序章不演、黑眼清單不留那一行，網址有 ?debug 或 ?act=prologue:N 照樣演（測試、繼續做）
+export const MAIN = { first: 'prologue', next: false, open: false };
+export function mainOpen() {
+  if (MAIN.open) return true;
+  if (typeof location === 'undefined') return false;   // Node 裡的工具
+  const q = new URLSearchParams(location.search);
+  return q.has('debug') || (q.get('act') ?? '').startsWith(MAIN.first);
+}
 export function mainNote() {
-  if (MAIN.next || !getSave().acts.includes(MAIN.first)) return null;
+  if (MAIN.next || !mainOpen() || !getSave().acts.includes(MAIN.first)) return null;
   return { name: '後續劇情', tag: '尚未開放　製作中' };
 }
 

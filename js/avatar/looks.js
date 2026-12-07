@@ -80,14 +80,15 @@ export const RACES = [
   { id: 'marmot', name: '土撥鼠', head: 'marmot', own: true, ey: 0.25, ex: 0.1, md: 0.12, top: 0.36, hs: 1.1, skin: 16, hood: [0.21, 0.29], helmet: [0.2, 0.34, 0.03], knight: [0.21, 0.35, 0.04], body: { H: 0.9, W: 1.32, leg: 0.7 }, crowd: false },
   { id: 'elephant', name: '小象', head: 'elephant', own: true, ey: 0.25, ex: 0.1, md: 0.1, top: 0.4, hs: 1.05, skin: 5, hood: [0.22, 0.29], helmet: false, knight: [0.23, 0.36, 0.06], body: { H: 0.97, W: 1.1 }, crowd: false },
   { id: 'animegirl', name: '動漫女生', head: 'animegirl', own: true, hairTint: true, ey: 0.184, ex: 0.072, md: 0.072, fs: 0.92, top: 0.39, hs: 1, skin: 0, hood: [0.21, 0.27], helmet: [0.21, 0.32, 0.01], knight: [0.21, 0.34, 0.02], body: { H: 0.96, W: 0.86, hs: 0.98 }, crowd: false },
-  // 2026-11-20：使用者朋友畫的白熊（IG bossyfkbear）。只給拿到專屬連結的人（GIFTS 的 lanxiong），鏡子裡沒拿到的人看不到這一格。
+  // special：特殊種族，鏡子裡排在最後一組「特殊」、名字加框；每個人都選得到，骰子、路人不抽；選了換上 SPECIAL_LOOK 那一套（2026-12-07 起，原本是專屬連結才拿得到）
+  // 2026-11-20：使用者朋友畫的白熊（IG bossyfkbear）。
   // 2026-11-21 換成 Gemini 做的形狀（lanxiong.js）。bean：頭身一體，身體一律是 one 的「光溜溜」（整顆身體連頭頂），不穿衣服；
   // 頭的關節只帶臉和耳朵（character-build.js 傳 o.bean）。turn、nod：轉頭、點頭只動幾成，臉才不會滑出身體。
   // body.leg 照它的屁股高度（lanxiong.js 的 BEAR_HIP / 0.42）；頭的大小滑桿不管用（臉貼在身體上，sizes()）
-  { id: 'lanxiong', name: '爛熊', head: 'lanxiong', own: true, ey: 0.248, ex: 0.068, md: 0.088, top: 0.43, hs: 1.1, skin: 17, hood: false, helmet: false, knight: [0.27, 0.3, 0.02], body: { leg: 0.25 / 0.42 }, bean: true, turn: 0.25, nod: 0.25, crowd: false },
+  { id: 'lanxiong', name: '爛熊', head: 'lanxiong', own: true, ey: 0.248, ex: 0.068, md: 0.088, top: 0.43, hs: 1.1, skin: 17, hood: false, helmet: false, knight: [0.27, 0.3, 0.02], body: { leg: 0.25 / 0.42 }, bean: true, turn: 0.25, nod: 0.25, crowd: false, special: true },
   // 2026-11-25：使用者自己的角色，F:\插畫\BLUEDOT\Character 那個太空人（參考圖 design/bluedot/）。頭就是頭盔：白殼、整片深紫面罩、左上一道橘色反光，看不到臉。
-  // 只給拿到專屬連結的人（GIFTS 的 bluedot），配一套自己的太空衣（one 的 bluedot）。帽子戴在頭盔上；選了別的眼睛會畫在面罩上
-  { id: 'bluedot', name: 'BLUEDOT', head: 'bluedot', own: true, ey: 0.23, ex: 0.085, top: 0.435, hs: 1.12, skin: 4, hood: false, helmet: false, knight: [0.23, 0.3, 0.035], body: { W: 1.15, hs: 1.18 }, crowd: false },
+  // 配一套自己的太空衣（one 的 bluedot），太空衣、手槍、WIKI 書只有 BLUEDOT 穿得到（RACE_ONLY）。帽子戴在頭盔上；選了別的眼睛會畫在面罩上
+  { id: 'bluedot', name: 'BLUEDOT', head: 'bluedot', own: true, ey: 0.23, ex: 0.085, top: 0.435, hs: 1.12, skin: 4, hood: false, helmet: false, knight: [0.23, 0.3, 0.035], body: { W: 1.15, hs: 1.18 }, crowd: false, special: true },
 ];
 // 路人、旅人、演唱會的人群抽種族用的：住在某一區的正經種族不在外面亂逛；crowd: false 的也不抽
 export const crowdRaces = () => RACES.filter((r) => !r.home && r.crowd !== false);
@@ -164,17 +165,15 @@ export const GIFTS = {
   // 背的配件，一幕劇、報社給的（以前想過當錢袋升級，2026-11-11 改成錢包固定十顆、子夜補滿，這兩個只是背在身上）
   purse7: { hint: '海市　跟著漁火走到最後', items: [['back', 'fishpouch']] },         // 漁火演完（haishi-acts.js）
   purse10: { hint: '自己拍的照片登上星潮報頭版', items: [['back', 'gembox']] },        // 頭版、號外（vendors.js 的編輯）
-  // secret：沒拿到的人鏡子裡整格不出現（不蓋紅印、不說去哪拿），也不算進海市印章。link：網址 #gift=這個字 打開就收下、這一趟換上 look，不存（main.js 的 loadLook）。
-  // 口令寫在程式裡，讀得到、連結也轉傳得出去：使用者說朋友之間傳開沒關係
-  lanxiong: { secret: true, link: 'bossybear', items: [['race', 'lanxiong'], ['one', 'fur']],
-    look: { race: 'lanxiong', skin: 17, one: 'fur', shoes: 'bare', hat: 'none', neck: 'none', back: 'none', hand: 'none', glasses: 'none', eyes: 'base', brows: 'none', nose: 'none', mouth: 'none', mark: 'none', face: '', keep: 0 } },
-  // 使用者自己的太空人（插畫 BLUEDOT2049）：頭盔、太空衣、珊瑚粉圍巾（CLOTH 第 35 色）
-  // 手槍、WIKI 書是插畫裡右手拿的、左腋夾的，只有 BLUEDOT 的鏡子裡有（RACE_ONLY）
-  bluedot: { secret: true, link: 'bluedot2049', items: [['race', 'bluedot'], ['one', 'bluedot'], ['hand', 'pistol'], ['back', 'wiki']],
-    look: { race: 'bluedot', skin: 4, one: 'bluedot', neck: 'scarf', neckC: 35, hat: 'none', back: 'wiki', hand: 'pistol', glasses: 'none', eyes: 'base', brows: 'none', nose: 'none', mouth: 'none', mark: 'none', face: '', keep: 0 } },
+  // 爛熊、BLUEDOT 原本在這裡（專屬連結 #gift=），2026-12-07 改成每個人都選得到的特殊種族（RACES 的 special），連結刪了；ids.js 的編號照留
 };
-// 只有某個種族的鏡子裡才列的東西（「類別:代號」→ 種族 id）。穿著換別的種族不會被脫掉，只是格子不出現、骰子不抽
-export const RACE_ONLY = { 'hand:pistol': 'bluedot', 'back:wiki': 'bluedot' };
+// 特殊種族在鏡子裡選了，換上這一套（creator.js）。爛熊：光溜溜、什麼都不戴；BLUEDOT：插畫裡那一身，太空衣、珊瑚粉圍巾（CLOTH 第 35 色）、右手手槍、左腋 WIKI 書
+export const SPECIAL_LOOK = {
+  lanxiong: { one: 'fur', shoes: 'bare', hat: 'none', neck: 'none', back: 'none', hand: 'none', glasses: 'none', eyes: 'base', brows: 'none', nose: 'none', mouth: 'none', mark: 'none', face: '', keep: 0 },
+  bluedot: { one: 'bluedot', neck: 'scarf', neckC: 35, hat: 'none', back: 'wiki', hand: 'pistol', glasses: 'none', eyes: 'base', brows: 'none', nose: 'none', mouth: 'none', mark: 'none', face: '', keep: 0 },
+};
+// 只有某個種族的鏡子裡才列的東西（「類別:代號」→ 種族 id）。存檔、照片裡穿著換別的種族不會被脫掉，只是格子不出現、骰子不抽；鏡子裡換種族時脫掉（creator.js）
+export const RACE_ONLY = { 'hand:pistol': 'bluedot', 'back:wiki': 'bluedot', 'one:bluedot': 'bluedot', 'one:fur': 'lanxiong' };
 export const raceAllows = (k, id, race) => !RACE_ONLY[k + ':' + id] || RACE_ONLY[k + ':' + id] === race;
 // 上鎖的東西：送禮表的照攤販 id 記，價目表（wares.js）的記 '@店'，接在送禮表後面
 const LOCKS = new Map();
@@ -196,14 +195,6 @@ export function unlock(items) {
   for (const [k, id] of items) set.add(k + ':' + id);
   putSave({ unlocked: [...set] });
   return set.size > n;
-}
-
-// 專屬連結（#gift=口令）：收下那一項，回傳要換上的樣子；口令不對回 null
-export function giftFromLink(word) {
-  const g = Object.values(GIFTS).find((x) => x.link === word);
-  if (!g) return null;
-  unlock(g.items);
-  return sanitizeLook({ ...presetLook(0), ...g.look });
 }
 
 export const isOpen = (k, id, set) => !LOCKS.has(k + ':' + id) || set.has(k + ':' + id);
@@ -395,7 +386,7 @@ export const toOutfit = (L) => [toOld(L.topC, 0), L.hatC, toOld(L.neckC, ROBES.l
 // 骰子：種族、五官、衣服、顏色、比例全部亂抽，還沒拿到的東西不抽。自己畫的臉留著
 export function randomLook(prev, set = new Set()) {
   const R = (n) => Math.floor(Math.random() * n);
-  const races = RACES.filter((r) => isOpen('race', r.id, set)), race = races[R(races.length)];
+  const races = RACES.filter((r) => !r.special && isOpen('race', r.id, set)), race = races[R(races.length)];
   const L = { ...prev, race: race.id, skin: Math.random() < 0.6 ? race.skin ?? R(SKINS.length) : R(SKINS.length) };
   for (const k in OPTIONS) {
     const open = OPTIONS[k].filter(([id]) => isOpen(k, id, set) && raceAllows(k, id, race.id));

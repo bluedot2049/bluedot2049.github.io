@@ -8,7 +8,8 @@ import { serverNow } from '../../core/servertime.js';
 
 // days：0 星期日、1 星期一 … 6 星期六
 export const PROGRAM = [
-  { id: 'gleaners', days: [1, 4], load: () => import('./gleaners.js'), mount: (m, ctx) => m.mountGleaners(ctx) },
+  // 撿穗 2026-12-07 先關（原本 days: [1, 4]）：只有 ?tableau=gleaners 才演
+  { id: 'gleaners', days: [], load: () => import('./gleaners.js'), mount: (m, ctx) => m.mountGleaners(ctx) },
 ];
 
 // 台灣今天星期幾

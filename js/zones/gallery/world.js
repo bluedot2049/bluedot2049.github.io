@@ -586,8 +586,9 @@ export function buildWorld(scene, gallery, opts = {}) {
       const outOn = rooms[rooms.length - 1].group.visible;
       if (outOn) outdoor.update(t, target, cam);
       // 電腦版加料（shafts.js）：夕陽穿過大樹、涼亭、屋簷的縫拉出光束。戶外那一間看得到才有，從後門往外看也有
-      SHAFTS.k = outOn && HQ.on ? 0.6 : 0;
-      if (SHAFTS.k) Object.assign(SHAFTS, { pow: 30, bright: 0.8, decay: 0.97, reach: 0.95 }).dir.copy(SUN_DIR);
+      // 2026-12-07 收小：原本 k 0.6、reach 0.95，光從地平線一路抹到腳邊，草地蓋一層白、樹幹的縫拉出一道道白帶。只算天空（above），海面反光不算光源
+      SHAFTS.k = outOn && HQ.on ? 0.35 : 0;
+      if (SHAFTS.k) Object.assign(SHAFTS, { pow: 30, bright: 0.8, decay: 0.97, reach: 0.5, above: 0.01 }).dir.copy(SUN_DIR);
       // 海面也跟著鏡頭走出後門多遠淡進來。反射要多畫一次場景，鏡頭看不到海時不畫
       const seaWant = out ? ramp(outdoor.door - cam.z, SEA_SPAN) : 0;
       if (seaA !== seaWant) {

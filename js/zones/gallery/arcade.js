@@ -41,7 +41,7 @@ export class Arcade {
 
     const el = (this.el = document.createElement('div'));
     el.id = 'arcade';
-    el.innerHTML = '<p class="note"></p><button type="button" class="leave">離開</button>';
+    el.innerHTML = '<p class="note"></p><button type="button" class="leave" data-close>離開</button>';
     document.body.appendChild(el);
     this.note = el.querySelector('.note');
     this.leave = el.querySelector('.leave');

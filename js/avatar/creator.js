@@ -5,7 +5,7 @@
 // 海市攤販賣的東西還沒買到前蓋紅印，點了會說去哪一攤拿。衣櫃頁放三個人、六套衣服（衣服不綁人）和拿到的東西（郵票冊）。
 // 存檔：鏡子是存檔點，面板標題列（手機是畫面上的 #save-btn）有一顆「存檔」，main.js 的 saveAtMirror 接；讀檔在行囊（pack.js）。
 // 畫臉是 64 × 64 的格子，畫的途中直接更新角色臉上的貼圖，放開手才存起來、傳給別人。
-import { RACES, OPTIONS, SLIDERS, SKINS, HAT_COLORS, HAIR_COLORS, CLOTH, GIFTS, TINTED_HATS, FACE, FACE_INK, raceOf, randomLook, presetLook, sanitizeLook, encodeFace, decodeFace, unlockedSet, isOpen, lockedBy, optionName, HOODED,
+import { RACES, OPTIONS, SLIDERS, SKINS, HAT_COLORS, HAIR_COLORS, CLOTH, GIFTS, TINTED_HATS, FACE, FACE_INK, raceOf, randomLook, presetLook, SPECIAL_LOOK, sanitizeLook, encodeFace, decodeFace, unlockedSet, isOpen, lockedBy, optionName, HOODED,
   personOf, outfitOf, dress, samePerson, sameOutfit, raceAllows } from './looks.js';
 import { getSave, putSave, PEOPLE, OUTFITS } from '../save/progress.js';
 import { faceMap, TUCKED } from './character.js';
@@ -71,9 +71,9 @@ const MENU = [
   { id: 'closet', name: '衣櫃', view: 'body', subs: [] },
 ];
 const TAB = Object.fromEntries(MENU.map((t) => [t.id, t]));
-// 爛熊（頭身一體的 bean 種族，專屬連結給的）只改得到這幾頁：眼鏡、帽子、背上、右手。
-// 種族、膚色、體型、五官、畫臉、衣服都關掉（臉和身體是畫好的那一隻，衣服穿不上），衣櫃（換人會換掉種族）、骰子、預設也收起來
-const BEAN_SUBS = ['glasses', 'hat', 'back', 'hand'];
+// 爛熊（頭身一體的 bean 種族）只改得到這幾頁：種族（換回別的）、眼鏡、帽子、背上、右手。
+// 體型、五官、畫臉、衣服都關掉（臉和身體是畫好的那一隻，衣服穿不上），衣櫃（換人會換掉種族）、骰子、預設也收起來
+const BEAN_SUBS = ['race', 'glasses', 'hat', 'back', 'hand'];
 const tabOf = (L, id) => (raceOf(L).bean ? { ...TAB[id], subs: TAB[id].subs.filter((s) => BEAN_SUBS.includes(s.id)) } : TAB[id]);
 const tabOpen = (L, id) => !raceOf(L).bean || tabOf(L, id).subs.length > 0;
 const PALETTE = { skin: SKINS, hairC: HAIR_COLORS, hatC: HAT_COLORS };
@@ -269,7 +269,8 @@ export class Creator {
   }
 
   // 一組選項的圖卡。還沒拿到的蓋紅印，點了只說要去哪裡拿
-  tiles(k, title, list = OPTIONS[k], hint = true) {
+  // cls：每一格多加的 class（特殊種族的 special，名字加框）
+  tiles(k, title, list = OPTIONS[k], hint = true, cls = '') {
     const L = this.look;
     const base = { ...L };
     if (LAYERED.includes(k) || k === 'hair') base.one = 'none';
@@ -278,11 +279,10 @@ export class Creator {
     if (FACE_PARTS.includes(k)) Object.assign(base, { face: '', keep: 1 });
     const cards = list.map(([id, name]) => {
       const open = isOpen(k, id, this.unlocked);
-      if (!open && GIFTS[lockedBy(k, id)]?.secret) return '';   // 專屬連結給的（爛熊）：沒拿到的人整格不出現
-      if (!raceAllows(k, id, L.race)) return '';   // 某個種族專屬的（BLUEDOT 的手槍、WIKI 書）：別的種族不列
+      if (!raceAllows(k, id, L.race)) return '';   // 某個種族專屬的（BLUEDOT 的太空衣、手槍、WIKI 書，爛熊的光溜溜）：別的種族不列
       const pic = this.thumb(k + ':' + id, { ...base, [k]: id }, FRAME[k]);
       return open
-        ? `<button class="tile${L[k] === id ? ' on' : ''}" data-k="${k}" data-v="${id}">${pic}<span>${name}</span></button>`
+        ? `<button class="tile${cls}${L[k] === id ? ' on' : ''}" data-k="${k}" data-v="${id}">${pic}<span>${name}</span></button>`
         : `<button class="tile locked" data-lock="${lockedBy(k, id)}" data-hk="${k}" data-hv="${id}">${pic}<span>${name}</span><i class="lock-mark"></i></button>`;
     }).join('');
     return (title ? label(title) : '') + `<div class="tiles">${cards}</div>` + (hint ? this.hintHTML(k) : '');
@@ -299,12 +299,12 @@ export class Creator {
 
   pageHTML(id) {
     const L = this.look;
-    const races = (odd) => RACES.filter((r) => !!r.odd === odd).map((r) => [r.id, r.name]);
+    const races = (odd, special = false) => RACES.filter((r) => !!r.special === special && (special || !!r.odd === odd)).map((r) => [r.id, r.name]);
     // 頭身一體的豆子（爛熊）不穿衣服（character.js 拼的時候一律換成光溜溜）：衣服還是能挑，換別的種族才穿得出來
     const covered = raceOf(L).bean ? `<p class="dress-note">${raceOf(L).name}不穿衣服</p>`
       : L.one !== 'none' ? `<p class="dress-note">${optionName('one', L.one)}蓋住這一層<button data-act="unone">脫掉</button></p>` : '';
     switch (id) {
-      case 'race': return this.tiles('race', '人和動物', races(false), false) + this.tiles('race', '其他', races(true));
+      case 'race': return this.tiles('race', '人和動物', races(false), false) + this.tiles('race', '其他', races(true), false) + this.tiles('race', '特殊', races(false, true), true, ' special');
       case 'shape': return this.slider('tall') + this.slider('fat') + this.slider('head');
       case 'hair': return raceOf(L).hairTint ? `<p class="dress-note">${raceOf(L).name}的頭髮只換得到顏色</p>`
         : !raceOf(L).hair ? '<p class="dress-note">這個種族沒有頭髮</p>'
@@ -421,8 +421,13 @@ export class Creator {
     if (k) {
       this.hint = null;
       const next = { ...L, [k]: b.dataset.v ?? +b.dataset.n };
-      // 換種族時膚色跟著換成那個種族常見的顏色
-      if (k === 'race') next.skin = raceOf(next).skin ?? L.skin;
+      // 換種族時膚色跟著換成那個種族常見的顏色；選了特殊種族換上它那一套（looks.js 的 SPECIAL_LOOK），
+      // 換走時脫掉別的種族穿不到的（RACE_ONLY：太空衣、手槍、WIKI 書、光溜溜）
+      if (k === 'race') {
+        next.skin = raceOf(next).skin ?? L.skin;
+        Object.assign(next, SPECIAL_LOOK[next.race]);
+        for (const w of ['one', 'hand', 'back']) if (!raceAllows(w, next[w], next.race)) next[w] = 'none';
+      }
       this.set(next, true);
       return;
     }

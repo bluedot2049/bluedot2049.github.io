@@ -9,27 +9,28 @@ import { Screen, VIEW_GLSL, viewUniforms, setView, smallTarget, fitTarget, shell
 
 // k：多亮（0 不畫）；dir：往太陽的方向；color：光的顏色（線性）
 // 放射狀：sky 公尺以外算天，pow 是只取太陽附近多窄（大一點越窄），bright 天亮到多少以上才算光源，decay 每往太陽走一步剩幾成，reach 抹多長（佔畫面）
+//   above：視線要比水平高多少（往上的分量）才算光源，-1 不管；遠處的海面也在 sky 公尺外，亮的反光會被當成光源往草地上抹（2026-12-07 畫廊改成只算天空）
 // 體積光：light 是有陰影圖的平行光，far 走多遠，base、falloff 空氣最濃的高度和往上變淡多快，ext 越遠越被空氣吃掉多少，
 //   g 往前散射多集中（0 到 1，越大越只有朝著太陽看才亮），shade 影子裡的空氣壓暗多少，avg 平常一條視線大約幾成照得到（比它多的亮、少的暗）
 export const SHAFTS = {
   k: 0, dir: new THREE.Vector3(0, 1, 0), color: new THREE.Color(1, 1, 1),
-  sky: 250, pow: 24, bright: 0.85, decay: 0.965, reach: 0.9,
+  sky: 250, pow: 24, bright: 0.85, decay: 0.965, reach: 0.9, above: -1,
   light: null, far: 70, base: 0, falloff: 0.06, ext: 0.012, g: 0.55, shade: 0.25, avg: 0.8,
 };
 
-const STEPS = 40;   // 放射狀抹幾步
+const STEPS = 64;   // 放射狀抹幾步（40 步時步距大，抹開的光一格一格看得出段落，2026-12-07 加到 64）
 const MARCH = 36;   // 體積光走幾步
 
 // 放射狀，第一步：天上亮的地方，越靠近太陽越亮
 const MASK = /* glsl */ `
 uniform sampler2D tDiffuse;
 uniform vec3 uDir;
-uniform float uSky, uPow, uBright;
+uniform float uSky, uPow, uBright, uAbove;
 varying vec2 vUv;
 ${VIEW_GLSL}
 void main() {
   vec3 wd = normalize(mat3(uCamWorld) * viewRay(vUv));
-  float sky = smoothstep(uSky * 0.8, uSky, viewZ(vUv));
+  float sky = smoothstep(uSky * 0.8, uSky, viewZ(vUv)) * smoothstep(uAbove, uAbove + 0.03, wd.y);
   float near = pow(max(dot(wd, uDir), 0.0), uPow);
   vec3 c = min(texture2D(tDiffuse, vUv).rgb, vec3(3.0));
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -126,7 +127,7 @@ export class ShaftsPass {
     this.camera = camera;
     this.screen = new Screen();
     const vu = viewUniforms;
-    this.mask = this.screen.material(MASK, { ...vu(), tDiffuse: { value: null }, uDir: { value: new THREE.Vector3() }, uSky: { value: 250 }, uPow: { value: 10 }, uBright: { value: 0.85 } });
+    this.mask = this.screen.material(MASK, { ...vu(), tDiffuse: { value: null }, uDir: { value: new THREE.Vector3() }, uSky: { value: 250 }, uPow: { value: 10 }, uBright: { value: 0.85 }, uAbove: { value: -1 } });
     this.radial = this.screen.material(RADIAL, { tMask: { value: null }, uSun: { value: new THREE.Vector2() }, uDecay: { value: 0.96 }, uReach: { value: 1 } }, { STEPS });
     this.march = this.screen.material(MARCHER, {
       ...vu(), tShadow: { value: null }, uShadowMat: { value: new THREE.Matrix4() }, uCamPos: { value: new THREE.Vector3() },
@@ -175,6 +176,7 @@ export class ShaftsPass {
       m.uSky.value = Math.min(S.sky, cam.far * 0.97);
       m.uPow.value = S.pow;
       m.uBright.value = S.bright;
+      m.uAbove.value = S.above;
       this.screen.draw(renderer, this.mask, this.a);
       // 太陽在畫面上的位置；在背後的話光束收掉
       const front = S.dir.dot(cam.getWorldDirection(this.fwd));

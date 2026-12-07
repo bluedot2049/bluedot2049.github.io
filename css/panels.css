@@ -107,6 +107,8 @@
 .tile img { display: block; width: 100%; max-width: 64px; aspect-ratio: 1; }
 .tile span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tile.on { border: 1.5px solid var(--gold); background: rgba(232,184,106,.12); color: var(--gold-hi); font-weight: 600; }
+/* 特殊種族（爛熊、BLUEDOT）：名字外面一道金線框，跟一般種族分開 */
+.tile.special span { box-sizing: border-box; padding: 0 4px; font-size: 11px; letter-spacing: 0; border: 1px solid var(--gold); border-radius: 4px; color: var(--gold-hi); line-height: 1.5; box-shadow: inset 0 0 0 2px rgba(232,184,106,.12); }
 /* 還沒拿到的：虛線框、小圖淡掉，角落蓋紅印 */
 .tile.locked { border-style: dashed; color: var(--muted); }
 .tile.locked img { opacity: .35; filter: grayscale(.6); }

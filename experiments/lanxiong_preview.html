@@ -120,7 +120,7 @@
   <script type="module">
     import * as THREE from 'three';
     import { Character } from '../js/avatar/character.js';
-    import { sanitizeLook, presetLook, GIFTS } from '../js/avatar/looks.js';
+    import { sanitizeLook, presetLook, SPECIAL_LOOK } from '../js/avatar/looks.js';
     import { makeLanxiong, EXPRESSIONS, POSES, MATS } from './lanxiong_rig.js';
 
     const q = new URLSearchParams(location.search);
@@ -197,7 +197,7 @@
     scene.add(humanRef.group);
 
     // 右側：現有遊戲裡的 lanxiong 種族對照（預設隱藏，按「對照現有種族」打開）
-    const origRef = new Character(shadowTex, sanitizeLook({ ...presetLook(0), ...GIFTS.lanxiong.look }));
+    const origRef = new Character(shadowTex, sanitizeLook({ ...presetLook(0), race: 'lanxiong', skin: 17, ...SPECIAL_LOOK.lanxiong }));
     origRef.group.position.set(1.12, 0, -0.05);
     origRef.group.rotation.y = -0.25;
     origRef.group.visible = false;

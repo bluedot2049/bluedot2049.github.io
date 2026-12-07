@@ -3,6 +3,10 @@
 // 樹下花園的六十個花位：繞著大樹幾圈，面向陽台（樹洞朝的那邊）的先排、內圈先排，樹洞正前方留一條路。outdoor.js 長草之前算好（花位周圍的草矮一點）
 // 照固定的規則算、不抽亂數：同一個編號永遠是同一個位置（伺服器記的是編號）。site：{ tree 大樹在哪, hollow 樹洞（n 朝哪）, free(x, z, r) 種不種得下, groundY(x, z) }
 export const SPOTS = 60;
+// 花園開放了沒（2026-12-07 收起來）：關著的時候不建花、樹洞不給種子，花位周圍的草也不壓矮；網址有 ?debug 照樣開（繼續做）。
+// 伺服器的資料表、程式都留著，之後改回 true
+export const GARDEN_OPEN = false;
+export const gardenOpen = () => GARDEN_OPEN || (typeof location !== 'undefined' && new URLSearchParams(location.search).has('debug'));
 
 export function makeSpots({ tree, hollow, free, groundY }) {
   const fa = Math.atan2(hollow.n.z, hollow.n.x), cand = [];

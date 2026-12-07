@@ -9,7 +9,7 @@ import { JETTY, buildHarbor, onJetty } from '../../scene/harbor.js';
 import { buildLore } from './lore.js';
 import { buildTree } from './tree.js';
 import { buildEasel } from './easel.js';
-import { makeSpots } from './garden-spots.js';
+import { makeSpots, gardenOpen } from './garden-spots.js';
 import { REFLECT_LAYER } from '../../core/scenery.js';
 import { BW, DROP, JETTY_NAME, MEADOW, MEADOW_NAME, ORDER, PAV, SD, SEA_BED, SEA_LEVEL, SUN_DIR, SW, TD, TRAIL, TRAIL_W, TW } from './outdoor-map.js';
 import { buildSea, grass, groundMesh, makeTerrain, meadowWade, nearestOnLine, patch, seeds, smooth, vnoise } from './outdoor-ground.js';
@@ -358,7 +358,7 @@ export function buildOutdoor(room, h) {
       && obstacles.every((o) => Math.hypot(x - o.x, z - o.z) > Math.hypot(o.hw, o.hd) + r)
       && stones.every((st) => Math.hypot(x - st.x, z - st.z) > st.reach + r * 0.5);
   };
-  const gardenSpots = makeSpots({ tree: treeAt, hollow: tree.hollow, free: gardenFree, groundY: heightAt });
+  const gardenSpots = gardenOpen() ? makeSpots({ tree: treeAt, hollow: tree.hollow, free: gardenFree, groundY: heightAt }) : [];
   for (const p of gardenSpots) stone(p.x, p.z, 0.1, 0.1, 0, 0.5);
   meadowGroup.add(grass(terrain, z0, coarse ? 10000 : 20000, h.uTime, (x, z) => nearTrail(x, z, 0.6) || onJetty(x, z0 - z, -0.15) || onMat(x, z), stones));
   meadowGroup.add(seeds(mz, h.uTime));

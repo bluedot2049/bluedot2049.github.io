@@ -16,6 +16,7 @@ import { EaselCard } from './easel-card.js';
 import { CAMERAS, SOON } from '../../camera/cameras.js';
 import { Ask } from './ask.js';
 import { buildPrologue } from './prologue.js';
+import { mainOpen } from '../../core/act.js';
 import { CellarVoice } from './cellar-voice.js';
 import { Hollow } from './hollow.js';
 import { Arcade } from './arcade.js';
@@ -46,7 +47,7 @@ export function build(scene, { gallery, coarse, quality }) {
   const level = quality?.level ?? 'mid';
   const world = buildWorld(scene, gallery, { lights: !coarse && level !== 'low', motes: level !== 'low' });
   const site = world.outdoor?.garden;
-  if (site) {
+  if (site && site.spots.length) {
     world.garden = new Garden({ site, parent: world.rooms[world.rooms.length - 1].group, realtime: gallery.realtime });
     world.shared = { ...world.shared, garden: world.garden };
   }
@@ -121,7 +122,9 @@ export function residents({ scene, world, shadowTex }) {
 }
 
 // 一幕劇（core/act.js）：主線序章「第零號」（prologue.js），照完鏡子走開，發膏從前門擠進來帶你到渡口。main.js 在黑眼建好之後呼叫
+// 主線還沒開放（act.js 的 MAIN.open）：不演、發膏和鍋爐車都不蓋，立牌照舊教完整條路
 export function acts(ctx) {
+  if (!mainOpen()) return [];
   const p = buildPrologue(ctx);
   return p ? [p] : [];
 }
