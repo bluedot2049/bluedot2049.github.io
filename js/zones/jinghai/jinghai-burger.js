@@ -11,6 +11,10 @@ import { BRAND, MENU, adScreens } from './jinghai-ads.js';
 import { pay, cost, money, AGAIN } from '../../save/purse.js';
 
 export const BURGER = { x0: -30, x1: -11, z0: 25, z1: 41, roof: 5.2, top: 6.4 };
+// 幫忙煎肉排、疊漢堡、出餐（jinghai-grill.js、-wrap.js、-serve.js）：網址帶 ?grill=0 就沒有，只剩廚師自己煎
+// 廚房島台的檯面多高；肉排平放在煎台上的高度
+export const ISLAND = 0.55, PATTY_Y = ISLAND + 0.065;
+export const GRILL = typeof location !== 'undefined' && new URLSearchParams(location.search).get('grill') !== '0';
 // 這一塊地整平（店、門前、得來速車道、後面的垃圾區）
 export const BURGER_LOT = { x0: -45, x1: -5, z0: 16, z1: 50 };
 const { COCOA, CREAM, TOMATO, MUSTARD, KRAFT } = BRAND;
@@ -203,28 +207,30 @@ export function buildBurger({ coarse = false, fade = null } = {}) {
   B(k, -21.25, 3.05, 36.2, -21.12, 4.05, 38.0, '#1c1412');
   const board = { x: -21.08, y: 3.55, z: 37.1, w: 1.7, h: 0.85, ry: E };
 
-  // 廚房的島台：南到北依序是炸鍋、裝薯條、煎台、包漢堡。廚師站西邊、面向客人
-  SB(k, -24.7, 0, 26.6, -23.3, 0.9, 38.4, STEEL, 0.06);
+  // 廚房的島台：南到北依序是炸鍋、裝薯條、煎台、包漢堡。廚師站西邊、面向客人。
+  // 檯面比一般廚房低（ISLAND，原本 0.9）：海牛人和玩家都矮，手和鏟子的動作從櫃台外面看得到
+  const D = ISLAND - 0.9;
+  SB(k, -24.7, 0, 26.6, -23.3, ISLAND, 38.4, STEEL, 0.06);
   block(-24.7, 26.6, -23.3, 38.4);
   // 炸鍋：兩槽油
   for (const z of [27.3, 28.3]) {
-    B(k, -24.45, 0.84, z - 0.38, -23.55, 0.905, z + 0.38, '#5a3e1c');
-    B(k, -24.5, 0.9, z - 0.43, -23.5, 0.94, z - 0.38, STEELDK);
+    B(k, -24.45, D + 0.84, z - 0.38, -23.55, D + 0.905, z + 0.38, '#5a3e1c');
+    B(k, -24.5, D + 0.9, z - 0.43, -23.5, D + 0.94, z - 0.38, STEELDK);
   }
   // 裝薯條：保溫槽裡一堆金黃，旁邊疊紙套，上面一盞燈
-  B(k, -24.4, 0.88, 29.2, -23.6, 0.92, 30.8, STEELDK);
-  for (let i = 0; i < 40; i++) k.box(0.03, 0.03, 0.14 + R() * 0.08, R() < 0.5 ? '#f0c860' : '#e2a83a', -24.35 + R() * 0.7, 0.93 + R() * 0.08, 29.3 + R() * 1.4, { ry: R() * 3, rx: (R() - 0.5) * 0.6 });
-  for (let i = 0; i < 6; i++) k.box(0.12, 0.1, 0.07, TOMATO, -23.5, 0.95 + i * 0.1, 30.4);
+  B(k, -24.4, D + 0.88, 29.2, -23.6, D + 0.92, 30.8, STEELDK);
+  for (let i = 0; i < 40; i++) k.box(0.03, 0.03, 0.14 + R() * 0.08, R() < 0.5 ? '#f0c860' : '#e2a83a', -24.35 + R() * 0.7, D + 0.93 + R() * 0.08, 29.3 + R() * 1.4, { ry: R() * 3, rx: (R() - 0.5) * 0.6 });
+  for (let i = 0; i < 6; i++) k.box(0.12, 0.1, 0.07, TOMATO, -23.5, D + 0.95 + i * 0.1, 30.4);
   k.light(-24, 1.9, 30, '#ffb070', 0.5);
   // 煎台：一大片黑鐵板
-  B(k, -24.55, 0.9, 31.4, -23.45, 0.945, 35.6, '#2b2b2e');
-  B(k, -24.6, 0.94, 31.35, -24.5, 1.05, 35.65, STEELDK);
+  B(k, -24.55, D + 0.9, 31.4, -23.45, D + 0.945, 35.6, '#2b2b2e');
+  B(k, -24.6, D + 0.94, 31.35, -24.5, D + 1.05, 35.65, STEELDK);
   // 包漢堡：砧板、一疊麵包、醬料瓶、生菜、包好的一排
-  B(k, -24.4, 0.9, 35.9, -23.6, 0.93, 36.9, '#efe6d2');
-  for (let i = 0; i < 4; i++) k.cyl(0.11, 0.1, 0.05, '#d99a52', -24.2, 0.94 + i * 0.055, 37.3, {}, 10);
-  for (const [z, c] of [[37.65, TOMATO], [37.8, MUSTARD]]) k.cyl(0.04, 0.045, 0.22, c, -24.3, 1.01, z, {}, 8);
-  k.box(0.3, 0.1, 0.3, '#86b94e', -23.9, 0.95, 37.7);
-  for (let i = 0; i < 4; i++) k.box(0.16, 0.08, 0.16, KRAFT, -23.55, 0.95, 36.0 + i * 0.32);
+  B(k, -24.4, D + 0.9, 35.9, -23.6, D + 0.93, 36.9, '#efe6d2');
+  for (let i = 0; i < 4; i++) k.cyl(0.11, 0.1, 0.05, '#d99a52', -24.2, D + 0.94 + i * 0.055, 37.3, {}, 10);
+  for (const [z, c] of [[37.65, TOMATO], [37.8, MUSTARD]]) k.cyl(0.04, 0.045, 0.22, c, -24.3, D + 1.01, z, {}, 8);
+  k.box(0.3, 0.1, 0.3, '#86b94e', -23.9, D + 0.95, 37.7);
+  for (let i = 0; i < 4; i++) k.box(0.16, 0.08, 0.16, KRAFT, -23.55, D + 0.95, 36.0 + i * 0.32);
   // 排煙罩，底下一排保溫燈。走進廚房時鏡頭壓在它的高度，擋住就淡掉
   SB(fadeKit([[-25.2, 3.1, 26.3, -22.8, 4.0, 38.7]]), -25.1, 3.2, 26.4, -22.9, 3.9, 38.6, '#c9ced3', 0.1);
   glowBox(-24.6, 3.18, 26.8, -23.4, 3.2, 38.2, '#ffd9a8');
@@ -321,21 +327,34 @@ export function buildBurger({ coarse = false, fade = null } = {}) {
   [[32.6, 0], [34.6, FLIP.period / 2]].forEach(([cz, ph], c) => {
     for (let j = 0; j < 3; j++) slots.push({ x: -24.0 - (j % 2) * 0.22, z: cz - 0.7 + j * 0.7, ph, j, c });
   });
-  const patties = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.12, 0.12, 0.035, 10), new THREE.MeshLambertMaterial({ flatShading: true }), slots.length);
+  // 玩家幫忙煎的那兩片（jinghai-grill.js，一格一片）多兩份，排在最後；開關關著時不多，指紋照舊
+  const patties = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.12, 0.12, 0.035, 10), new THREE.MeshLambertMaterial({ flatShading: true }), slots.length + (GRILL ? 2 : 0));
   slots.forEach((sl, i) => patties.setColorAt(i, new THREE.Color(PATTY[(i + sl.c) % 3])));
+  if (GRILL) {
+    for (const i of [slots.length, slots.length + 1]) {
+      patties.setColorAt(i, new THREE.Color(PATTY[0]));
+      patties.setMatrixAt(i, new THREE.Matrix4().makeScale(0, 0, 0));
+    }
+  }
   patties.castShadow = true;
+  // 玩家借走哪一格（lent[c]）：那位廚師退到旁邊，三片平放在煎台上不翻，中間那片讓給玩家那一片
+  const grill = GRILL ? { patties, mine: slots.length, lent: [false, false], stations: [], board: { x: -24.0, y: ISLAND + 0.03, z: 36.4 } } : null;
   const baskets = new THREE.InstancedMesh(basketGeo(), new THREE.MeshLambertMaterial({ color: '#c9ced3', flatShading: true }), 2);
   anim.add(patties, baskets);
-  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _one = new THREE.Vector3(1, 1, 1);
+  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _one = new THREE.Vector3(1, 1, 1), _zero = new THREE.Matrix4().makeScale(0, 0, 0);
   let lastLand = -1;
   // 每位廚師每 period 秒挑一片，三片輪流；最近一次挑起來到現在多久決定在空中哪裡。炸籃：沉在油裡、提起來甩、倒、再放下去
   function tick(t, P) {
     let land = -1;
     slots.forEach((sl, i) => {
+      if (grill?.lent[sl.c]) {
+        patties.setMatrixAt(i, sl.j === 1 ? _zero : _m.compose(_p.set(sl.x, PATTY_Y, sl.z), _q.identity(), _one));
+        return;
+      }
       const kk = Math.floor((t + sl.ph) / FLIP.period);
       const kj = kk - ((((kk - sl.j) % 3) + 3) % 3);
       const age = t + sl.ph - kj * FLIP.period;
-      let y = 0.965, rz = 0;
+      let y = PATTY_Y, rz = 0;
       if (age < FLIP.air) {
         const v = (GRAV * FLIP.air) / 2;
         y += v * age - 0.5 * GRAV * age * age;
@@ -354,9 +373,9 @@ export function buildBurger({ coarse = false, fade = null } = {}) {
     }
     [27.3, 28.3].forEach((z, i) => {
       const u = (((t + i * FRY) / (FRY * 2)) % 1 + 1) % 1;
-      let y = 0.72, jig = 0, tilt = 0;
+      let y = ISLAND - 0.18, jig = 0, tilt = 0;
       if (u > 0.68 && u < 0.9) {
-        y = 0.72 + Math.min(1, (u - 0.68) / 0.04) * 0.5 - Math.max(0, (u - 0.86) / 0.04) * 0.5;
+        y = ISLAND - 0.18 + Math.min(1, (u - 0.68) / 0.04) * 0.5 - Math.max(0, (u - 0.86) / 0.04) * 0.5;
         if (u > 0.72 && u < 0.8) jig = Math.sin(t * 28) * 0.03;
         if (u > 0.8 && u < 0.86) tilt = Math.sin(((u - 0.8) / 0.06) * Math.PI) * 0.9;
       }
@@ -397,10 +416,18 @@ export function buildBurger({ coarse = false, fade = null } = {}) {
   still.push({ p: [-22.25, 0, 37.0], face: E, outfit: 'burger', look: 0.3, sway: 0.6, act: 'wrap' });
   still.push({ p: [-29.2, 0, 33.3], face: W, outfit: 'burger', look: 0.4, sway: 0.2, act: 'counter' });
   // 廚房：兩位煎肉排（拿鏟子）、一位顧炸鍋、一位裝薯條、一位包漢堡
-  [[32.6, 0], [34.6, FLIP.period / 2]].forEach(([z, ph]) => still.push({ p: [-25.3, 0, z], face: E, outfit: 'cook', look: 0.25, act: 'flip', tool: 'spatula', period: FLIP.period, phase: ph, air: FLIP.air }));
+  [[32.6, 0], [34.6, FLIP.period / 2]].forEach(([z, ph], c) => {
+    const cook = { p: [-25.3, 0, z], face: E, outfit: 'cook', look: 0.25, act: 'flip', tool: 'spatula', period: FLIP.period, phase: ph, air: FLIP.air };
+    still.push(cook);
+    // 玩家站的地方、肉排放哪（中間那格）、廚師讓到哪一邊（南邊那位往南、北邊那位往北，不擋到隔壁）
+    grill?.stations.push({ c, z, stand: { x: -25.05, z }, patty: { x: -24.22, z }, cook, home: [...cook.p], aside: [-26.1, 0, z + (c ? 0.95 : -0.95)] });
+  });
   still.push({ p: [-25.3, 0, 27.8], face: E, outfit: 'burger', look: 0.25, act: 'fry', period: FRY, phase: 0 });
   still.push({ p: [-25.3, 0, 30.0], face: E, outfit: 'burger', look: 0.3, act: 'scoop' });
-  still.push({ p: [-25.3, 0, 37.0], face: E, outfit: 'cook', look: 0.3, act: 'wrap', sway: 0.3 });
+  const wrapCook = { p: [-25.3, 0, 37.0], face: E, outfit: 'cook', look: 0.3, act: 'wrap', sway: 0.3 };
+  still.push(wrapCook);
+  // 玩家來疊漢堡（jinghai-wrap.js）：站在砧板正前方，包漢堡的廚師往北讓
+  if (grill) grill.wrap = { stand: { x: -25.05, z: grill.board.z }, cook: wrapCook, home: [...wrapCook.p], aside: [-26.0, 0, 38.1] };
   // 坐著吃的客人、門外陽傘下的、後門坐在箱子上休息的店員
   for (const [x, z, face] of [[-13.2, 28.95, S], [-17, 39.25, N], [-12.4, 39.25, N], [-12.4, 37.95, S]]) {
     still.push({ p: [x, 0, z], face, sit: true, seat: 0.46, tray: true, meal: true, look: 0.2, outfits: [...CASUAL, 'engineer', 'jumpsuit'], fine: x > -13 });
@@ -412,7 +439,7 @@ export function buildBurger({ coarse = false, fade = null } = {}) {
   // hear(kind, vol)：肉排落回煎台時出聲，zone-jinghai.js 接上 ambience
   const api = {
     kit: k, glass: kg, fadeKits, walls: faces.list, bill, obstacles, solids, ads, anim, board, logos: [wallLogo, bandLogo], pole: POLE,
-    plan: { loops, still }, tick, hear: null,
+    plan: { loops, still }, tick, hear: null, grill,
     kiosks: KIOSK_X.map((x, i) => ({ x, z: KIOSK_Z, item: MENU[i] })), pickup: PICKUP,
   };
   return api;

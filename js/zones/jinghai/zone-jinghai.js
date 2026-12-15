@@ -7,6 +7,10 @@ import { burgerCounter } from './jinghai-burger.js';
 import { stallCounter } from './jinghai-stalls.js';
 import { liftCounter } from './jinghai-lift.js';
 import { filmCounter } from './jinghai-film.js';
+import { grillCounter } from './jinghai-grill.js';
+import { wrapCounter } from './jinghai-wrap.js';
+import { serveCounter } from './jinghai-serve.js';
+import { kitchenLine } from './jinghai-kitchen.js';
 import { buildGuests } from './jinghai-guests.js';
 import { ATRIUM, CANTEEN, CONTROL, STORE, LEVELS } from './jinghai-hq.js';
 import { BURGER } from './jinghai-burger.js';
@@ -62,6 +66,16 @@ export function crowd({ scene, world, shadowTex, coarse, params, ambience, playe
   const lift = liftCounter({ lift: world.lift, player });
   // 商店街的相機店：底片牆拿底片、沖印櫃台取照片、展示品看看
   const film = filmCounter({ player, ui, ambience });
+  // 咬月的煎台和包漢堡台：幫廚師翻肉排、盛起來疊成一顆漢堡（?grill=0 關掉，見 jinghai-grill.js、jinghai-wrap.js）
+  // 同一區的人看得到彼此在煎、在疊、出餐（jinghai-kitchen.js，world.shared 的 kitchen 由 main.js 接上多人）
+  const line = world.burger.grill ? kitchenLine() : null;
+  if (line) world.shared.kitchen = line.hub;
+  const net = line?.net;
+  const wrap = line ? wrapCounter({ grill: world.burger.grill, player, ui, ambience, net }) : null;
+  const grill = wrap ? grillCounter({ grill: world.burger.grill, player, ui, ambience, wrap, net }) : null;
+  // 自己疊的漢堡擺上取餐口，下一位內用的海牛客人端走（jinghai-serve.js，接在下面的 manatees.onPick）
+  const serve = wrap ? serveCounter({ shop: world.burger, wrap, player, ui, ambience, net }) : null;
+  net?.add(grill, wrap, serve);
   world.burger.hear = (kind, vol) => ambience?.voice(kind, vol);
   world.lift.hear = (kind, vol) => ambience?.voice(kind, vol);
   world.lift.rider = player;   // 別人叫走電梯時，站在門檻上的被推到門裡或門外
@@ -70,8 +84,8 @@ export function crowd({ scene, world, shadowTex, coarse, params, ambience, playe
     list: [],
     nearest(x, z) {
       let best = null;
-      for (const c of [burger, stalls, lift, film]) {
-        const n = c.nearest(x, z);
+      for (const c of [burger, stalls, lift, film, grill, wrap, serve]) {
+        const n = c?.nearest(x, z);
         if (n && (!best || n.d < best.d)) best = n;
       }
       return best;
@@ -79,11 +93,12 @@ export function crowd({ scene, world, shadowTex, coarse, params, ambience, playe
     blocks: () => false,
     seatBusy: () => false,
     hostFocus: () => null,
-    update(dt, p, cam) { burger.update(dt, p, cam); stalls.update(dt, p, cam); },
+    update(dt, p, cam) { burger.update(dt, p, cam); stalls.update(dt, p, cam); grill?.update(dt); wrap?.update(dt); },
   };
   if (params.get('crowd') === '0') return { vendors };
   // 海牛人和旅客都是走來走去的人（walkers）：main.js 每幀 update，照相館拍照時 hidden
-  const manatees = buildManatees(scene, { shadowTex, plan: world.plan, coarse, ambience, indoorness: world.indoorness, groundY: world.groundY });
+  const manatees = buildManatees(scene, { shadowTex, plan: world.plan, coarse, ambience, indoorness: world.indoorness, groundY: world.groundY, pickable: !!serve });
+  if (serve) manatees.onPick = serve.pick;
   const guests = buildGuests(scene, { world, shadowTex, coarse });
   return { vendors, walkers: [manatees, guests] };
 }

@@ -1421,6 +1421,11 @@ export class Character {
         B.x += -0.25 * kb;
         this.hat.position.y += Math.max(0, Math.sin(Math.min(1, t / 0.35) * Math.PI)) * 0.1 * kb;
         break;
+      case 'grill':
+        // 靜海咬月的煎台（jinghai-grill.js）：右手拿鏟子伸向煎台，lift 0–1 是往上挑多高。區域每幀改 lift，走開時把 dur 設成現在＋0.25 收手
+        arms(L.x, L.z, -1.35 - (a.lift || 0) * 0.8, 0.12);
+        B.x += (0.1 - (a.lift || 0) * 0.1) * kb;
+        break;
       case 'pet': {
         // 左手來回順毛
         const s = Math.sin(t * 6) * 0.18;

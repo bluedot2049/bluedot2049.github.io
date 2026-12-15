@@ -968,7 +968,7 @@ export class Player {
   // 傳給別人的坐姿：0 沒坐、-1 坐在地上、-2 躺著、-3 坐在邊上垂腳、i + 1 坐在第 i 個座位
   get sitCode() {
     if (this.focus?.kind === 'seat') return this.focus.seat + 1;
-    if (this.focus?.kind === 'carried') return this.focus.lie ? -2 : 0;   // 被搬著（黑森林洞裡）：躺著被抬的別人那邊也畫成躺著
+    if (this.focus?.kind === 'carried') return this.focus.lie ? -2 : this.focus.sit ? -1 : 0;   // 被搬著（黑森林洞裡）：躺著被抬的別人那邊也畫成躺著；坐在車上（樂園的飛車）畫成坐著
     if (this.focus?.kind !== 'ground') return 0;
     return this.focus.lying ? -2 : this.focus.edge ? -3 : -1;
   }

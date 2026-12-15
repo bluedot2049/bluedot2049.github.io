@@ -80,6 +80,7 @@ const ZONES = {
   duel: { load: () => import('./zones/duel/zone-duel.js') },   // 對影：拍照對戰的專用場地，灰模型（places.js 的 dev）
   dongku: { load: () => import('./zones/dongku/zone-dongku.js') },   // 洞窟：洞裡改走怪物生態的地形灰模型（只留本機，跟 duel 一樣）
   gucheng: { load: () => import('./zones/gucheng/zone-gucheng.js') },   // 古城（暫名）：獵魔教座堂，開了但還在蓋（places.js 的 wip）
+  leyuan: { load: () => import('./zones/leyuan/zone-leyuan.js') },   // 樂園：海邊舊金礦改的遊樂園，灰模型（places.js 的 dev）
 };
 // 渡船能去的地方在 scene/places.js，每個渡口都照那個順序一張一張卡
 
@@ -791,7 +792,7 @@ async function start() {
   // easel：站在原野畫架的畫布前面，打開畫架的面板（zones/gallery/easel-card.js）
   const LABELS = { coin: '撿', ask: '問', painting: '看畫', mirror: '照鏡子', cameras: '挑相機', guide: '問', hollow: '聽樹洞', seat: '坐下', table: '拿點心', pet: '摸摸', talk: '聊天', exit: '搭船', eat: '吃一口', stand: '起來', lens: '看鏡頭', follow: '跟著', peek: '看照片', radio: '收音機', easel: '畫畫' };
   // 手機的互動鍵是一顆小圓章，只放兩個字；沒列在這裡的取前兩個字
-  const SHORT = { 照鏡子: '換裝', 挑相機: '相機', 聽樹洞: '樹洞', 拿點心: '點心', 吃一口: '吃', 寄明信片: '寄信', 看鏡頭: '看鏡', 不看了: '不看', 叫電梯: '叫梯', 上觀星台: '上樓', 回一樓: '下樓', 看照片: '照片', 收音機: '收音', 拿海草: '海草', 放進水鏡: '放籤', 要冰淇淋: '甜筒', 要汽水: '汽水', 要熱茶: '熱茶', 取照片: '照片', 拿底片: '底片' };
+  const SHORT = { 照鏡子: '換裝', 挑相機: '相機', 聽樹洞: '樹洞', 拿點心: '點心', 吃一口: '吃', 寄明信片: '寄信', 看鏡頭: '看鏡', 不看了: '不看', 叫電梯: '叫梯', 上觀星台: '上樓', 回一樓: '下樓', 看照片: '照片', 收音機: '收音', 拿海草: '海草', 放進水鏡: '放籤', 要冰淇淋: '甜筒', 要汽水: '汽水', 要熱茶: '熱茶', 取照片: '照片', 拿底片: '底片', 疊漢堡: '疊' };
   // 剛走出範圍的那一下（走過攤位、動物走開）互動鍵先留著：手指可能已經在按的路上，按到了照原本的做（player.action 的 fallback）。
   // 以前一出範圍就收，手指落在收起來的鈕上會穿到畫面，角色往鈕底下走過去
   const ACTION_LINGER = 400;
@@ -1076,7 +1077,11 @@ async function start() {
   }
 
   // 區域裡大家共用的東西（world.shared：{ 名字: 東西 }，靜海的電梯）：東西的 send 送給同一區的人，收到的照名字交回它的 receive
-  for (const [k, s] of Object.entries(world.shared ?? {})) s.send = (m) => mp?.share(k, m) ?? false;
+  // peer：id → 那個人的角色（靜海咬月的廚房要拿到別人的手，見 jinghai-kitchen.js）
+  for (const [k, s] of Object.entries(world.shared ?? {})) {
+    s.send = (m) => mp?.share(k, m) ?? false;
+    s.peer = (id) => mp?.others.get(id)?.ch ?? null;
+  }
 
   // 後製和著色器預先編譯同時進行；載不到就照原本的畫法
   let fx = null;

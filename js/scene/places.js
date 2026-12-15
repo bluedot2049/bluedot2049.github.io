@@ -23,6 +23,7 @@ export const PLACES = [
   { dev: 'duel', boat: false, name: '對影', desc: '兩個人互拍的場地。', tags: ['對拍'] },
   { dev: 'dong', boat: false, name: '洞裡', desc: '黑森林谷底的洞。', tags: [] },
   { dev: 'gucheng', wip: true, name: '古城', desc: '山頂的座堂。', tags: ['座堂', '墓園'] },
+  { dev: 'leyuan', name: '樂園', desc: '挖完的金礦。', tags: ['飛車', '礦車'] },
 ];
 
 // 站牌上的名字：to 是 ?z= 的名字

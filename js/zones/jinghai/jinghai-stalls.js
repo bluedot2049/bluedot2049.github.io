@@ -28,34 +28,37 @@ export function buildStalls() {
 
   // ---------- 冰淇淋車：商店街一進來，車頭朝西對著大廳 ----------
   {
-    const x = 21.8, MINT = '#a9cdb8';
-    SB(x - 0.5, 0.28, -0.95, x + 0.5, 1.05, 0.95, CREAM, 0.1);
-    B(k, x - 0.51, 0.62, -0.96, x + 0.51, 0.74, 0.96, MINT);
-    SB(x - 0.55, 1.05, -1.0, x + 0.55, 1.12, 1.0, SILVER, 0.03);
+    // 檯面高 TOP：海牛人身高 1.31、臉的中心 0.91（npc/manatee.js），檯面在胸口，顧攤的臉整個露在上面
+    const x = 21.8, MINT = '#a9cdb8', TOP = 0.78;
+    SB(x - 0.5, 0.2, -0.95, x + 0.5, TOP - 0.06, 0.95, CREAM, 0.1);
+    B(k, x - 0.51, 0.44, -0.96, x + 0.51, 0.53, 0.96, MINT);
+    SB(x - 0.55, TOP - 0.06, -1.0, x + 0.55, TOP, 1.0, SILVER, 0.03);
     for (const z of [-0.6, 0.6]) {
-      k.cyl(0.28, 0.28, 0.06, '#5a5d66', x - 0.53, 0.28, z, { rx: Math.PI / 2 }, 14);
-      k.cyl(0.08, 0.08, 0.07, SILVER, x - 0.53, 0.28, z, { rx: Math.PI / 2 }, 8);
+      k.cyl(0.2, 0.2, 0.06, '#5a5d66', x - 0.53, 0.2, z, { rx: Math.PI / 2 }, 14);
+      k.cyl(0.06, 0.06, 0.07, SILVER, x - 0.53, 0.2, z, { rx: Math.PI / 2 }, 8);
     }
-    k.cyl(0.05, 0.05, 0.3, SILVERDK, x + 0.3, 0.14, -0.7, {}, 6);
-    k.cyl(0.05, 0.05, 0.3, SILVERDK, x + 0.3, 0.14, 0.7, {}, 6);
+    k.cyl(0.05, 0.05, 0.2, SILVERDK, x + 0.3, 0.1, -0.7, {}, 6);
+    k.cyl(0.05, 0.05, 0.2, SILVERDK, x + 0.3, 0.1, 0.7, {}, 6);
     // 檯面上四桶：香草、海草、可可、莓果，上面一道彎彎的玻璃
     ['#f3ecd8', '#b7c79a', '#7a5238', '#d99a95'].forEach((c, i) => {
       const z = -0.6 + i * 0.4;
-      k.cyl(0.15, 0.15, 0.04, SILVERDK, x + 0.05, 1.13, z, {}, 12);
-      k.add(new THREE.IcosahedronGeometry(0.14, 1), c, x + 0.05, 1.15, z, { sy: 0.45 });
+      k.cyl(0.15, 0.15, 0.04, SILVERDK, x + 0.05, TOP + 0.01, z, {}, 12);
+      k.add(new THREE.IcosahedronGeometry(0.14, 1), c, x + 0.05, TOP + 0.03, z, { sy: 0.45 });
     });
-    kg.box(0.02, 0.32, 1.7, '#d8d2c6', x - 0.3, 1.3, 0, { rz: 0.35 });
+    // 玻璃矮矮的，只擋在桶子前面，不擋臉
+    kg.box(0.02, 0.2, 1.7, '#d8d2c6', x - 0.3, TOP + 0.12, 0, { rz: 0.35 });
     // 甜筒架
-    for (let i = 0; i < 3; i++) k.add(new THREE.ConeGeometry(0.05, 0.16, 8).rotateX(Math.PI), '#d4a462', x - 0.32, 1.22 + i * 0.03, 0.82);
+    for (let i = 0; i < 3; i++) k.add(new THREE.ConeGeometry(0.05, 0.16, 8).rotateX(Math.PI), '#d4a462', x - 0.32, TOP + 0.1 + i * 0.03, 0.82);
     // 遮篷：後面兩根霧銀桿子，篷子淡綠和奶油色一條一條
-    for (const z of [-0.85, 0.85]) k.cyl(0.035, 0.035, 1.5, SILVER, x + 0.45, 1.85, z, {}, 6);
-    for (let i = 0; i < 7; i++) B(k, x - 0.75, 2.56, -1.05 + i * 0.3, x + 0.55, 2.62, -0.75 + i * 0.3, i % 2 ? CREAM : MINT, { rz: -0.18 });
-    k.cyl(0.24, 0.24, 0.04, CREAM, x - 0.7, 2.25, 0, { rz: Math.PI / 2 }, 16);
-    k.add(new THREE.IcosahedronGeometry(0.09, 1), MINT, x - 0.73, 2.29, 0);
-    k.add(new THREE.ConeGeometry(0.07, 0.16, 8).rotateX(Math.PI), '#d4a462', x - 0.73, 2.16, 0);
+    // 車矮了，篷子跟著低一點，招牌還在玩家頭上
+    for (const z of [-0.85, 0.85]) k.cyl(0.035, 0.035, 1.62, SILVER, x + 0.45, TOP + 0.81, z, {}, 6);
+    for (let i = 0; i < 7; i++) B(k, x - 0.75, 2.36, -1.05 + i * 0.3, x + 0.55, 2.42, -0.75 + i * 0.3, i % 2 ? CREAM : MINT, { rz: -0.18 });
+    k.cyl(0.24, 0.24, 0.04, CREAM, x - 0.7, 2.07, 0, { rz: Math.PI / 2 }, 16);
+    k.add(new THREE.IcosahedronGeometry(0.09, 1), MINT, x - 0.73, 2.11, 0);
+    k.add(new THREE.ConeGeometry(0.07, 0.16, 8).rotateX(Math.PI), '#d4a462', x - 0.73, 1.98, 0);
     obstacles.push({ x: x + 0.45, z: 0, hw: 1.0, hd: 1.0, a: 0 });
     // 擋住鏡頭時整台藏起來（jinghai.js 的 onSolid）；不是樓上的東西，被拍時照樣算遮擋
-    solids.push({ x0: x - 0.8, x1: x + 0.6, y0: 0, y1: 2.7, z0: -1.1, z1: 1.1, deck: false });
+    solids.push({ x0: x - 0.8, x1: x + 0.6, y0: 0, y1: 2.5, z0: -1.1, z1: 1.1, deck: false });
   }
 
   // ---------- 汽水吧：一樓迴廊的中段平台（第一道扶梯上來、第二道扶梯的口），背靠東邊欄杆，客人面向吧台就看得到後面的望遠鏡 ----------

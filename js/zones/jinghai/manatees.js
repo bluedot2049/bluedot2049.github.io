@@ -237,16 +237,19 @@ function trayModel(k) {
   k.add(new THREE.IcosahedronGeometry(0.045, 0), '#6e8f4e', 0.08, 0.048, -0.04, { sy: 0.5 });
   k.cyl(0.03, 0.026, 0.07, '#e9e4d8', 0.11, 0.057, 0.08, {}, 8);
 }
-// 咬月的餐盤：可可色托盤、一顆漢堡、一份薯條、一杯飲料
-function mealModel(k) {
+// 咬月的餐盤：可可色托盤、一顆漢堡、一份薯條、一杯飲料。bareModel 少那顆漢堡，端玩家做的那顆（jinghai-serve.js）時換這個
+function mealModel(k, burger = true) {
   k.box(0.46, 0.02, 0.3, '#4a3027', 0, 0.01, 0);
-  k.cyl(0.065, 0.06, 0.03, '#d99a52', -0.1, 0.035, 0.02, {}, 10);
-  k.cyl(0.067, 0.067, 0.018, '#5e321e', -0.1, 0.058, 0.02, {}, 10);
-  k.add(new THREE.SphereGeometry(0.066, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2), '#cf8a3c', -0.1, 0.066, 0.02, { sy: 0.6 });
+  if (burger) {
+    k.cyl(0.065, 0.06, 0.03, '#d99a52', -0.1, 0.035, 0.02, {}, 10);
+    k.cyl(0.067, 0.067, 0.018, '#5e321e', -0.1, 0.058, 0.02, {}, 10);
+    k.add(new THREE.SphereGeometry(0.066, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2), '#cf8a3c', -0.1, 0.066, 0.02, { sy: 0.6 });
+  }
   k.box(0.07, 0.08, 0.04, '#d8452b', 0.07, 0.06, -0.05);
   for (let i = 0; i < 4; i++) k.box(0.012, 0.06, 0.012, '#f0c860', 0.05 + i * 0.013, 0.12, -0.05);
   k.cyl(0.035, 0.03, 0.12, '#f6ecd6', 0.14, 0.08, 0.07, {}, 8);
 }
+const bareModel = (k) => mealModel(k, false);
 // 外帶的牛皮紙袋，折口上蓋一顆咬月
 function togoModel(k) {
   k.box(0.2, 0.26, 0.12, '#c9a46e', 0, 0.13, 0);
@@ -681,7 +684,7 @@ function pose(a, s, act, carry, glance, near, look, t) {
 const MURMUR_R = 18, QUIET = 0.35, VOICE_R = 6;
 
 // ambience、indoorness 給了才有人聲（只在室內）。groundY(x, z, y) 給了，搭手扶梯時腳踩在踏板上（時間表只排中線，踏板比中線高一截）
-export function buildManatees(scene, { shadowTex, plan, coarse = false, ambience = null, indoorness = null, groundY = null }) {
+export function buildManatees(scene, { shadowTex, plan, coarse = false, ambience = null, indoorness = null, groundY = null, pickable = false }) {
   SEG = coarse ? 12 : 16;
   const R = rng('jinghai:manatees');
   const pick = (arr) => arr[Math.floor(R() * arr.length)];
@@ -779,6 +782,7 @@ export function buildManatees(scene, { shadowTex, plan, coarse = false, ambience
   const hasTray = (a) => a.tl?.segs.some((x) => x.carry === 'tray' || x.carry === 'table') || a.still?.tray;
   holders(trayModel, (a) => !a.meal && hasTray(a), 'tray');
   holders(mealModel, (a) => a.meal && hasTray(a), 'tray');
+  if (pickable) holders(bareModel, (a) => a.meal && hasTray(a), 'bare');
   holders(bagModel, (a) => a.carry === 'bag', 'bag');
   holders(togoModel, (a) => a.tl?.segs.some((x) => x.carry === 'togo'), 'togo');
   holders(spatulaModel, (a) => a.still?.tool === 'spatula', 'tool');
@@ -792,6 +796,7 @@ export function buildManatees(scene, { shadowTex, plan, coarse = false, ambience
   const api = {
     hidden: false,
     list: null,
+    onPick: null,   // (x, z) → 拿起餐盤時放上去的東西（userData.k 是縮放）或 null；區域接上（zone-jinghai.js）
     update(dt, player) {
       group.visible = !this.hidden;
       if (this.hidden) return;
@@ -815,8 +820,14 @@ export function buildManatees(scene, { shadowTex, plan, coarse = false, ambience
           s.sit = st.sit;
           s.seat = st.seat ?? null;
           if (st.tray) carry = 'table';
-          s.move = false;
+          // walking：區域把站著的挪到別處（玩家借走煎台，jinghai-grill.js），挪的途中照走路擺
+          s.move = !!st.walking;
           s.ride = false;
+          if (s.move) {
+            a.step = (a.step || 0) + dt * 2.6;
+            roll = Math.sin(a.step * Math.PI) * 0.07;
+            bob = Math.abs(Math.sin(a.step * Math.PI)) * 0.035;
+          }
           act = st.act || (st.tray ? 'eat' : 'idle');
         } else {
           const tl = a.tl, t = (((time + a.offset) % tl.T) + tl.T) % tl.T;
@@ -880,7 +891,8 @@ export function buildManatees(scene, { shadowTex, plan, coarse = false, ambience
         bodies.get(a.outfit).setMatrixAt(a.slot, m4);
         faces.setMatrixAt(i, m4);
         // 鏟子：握在 x 正那隻鰭的尖端，跟著手前後甩；手在平常工作的角度時鏟面是平的
-        if (a.tool) {
+        if (a.tool && a.still.noTool) a.tool.m.setMatrixAt(a.tool.i, zero);
+        else if (a.tool) {
           hand.makeTranslation(SHOULDER[0], SHOULDER[1], 0).multiply(rot.makeRotationX(-g[2])).multiply(off.makeTranslation(0, -0.42, 0.06)).multiply(rot.makeRotationX(0.95));
           a.tool.m.setMatrixAt(a.tool.i, held.multiplyMatrices(m4, hand));
         }
@@ -899,6 +911,7 @@ export function buildManatees(scene, { shadowTex, plan, coarse = false, ambience
         shadows.setMatrixAt(i, m4);
         if (a.tray) {
           const { m, i: ti } = a.tray;
+          let on = true;
           if (carry === 'tray') {
             // 兩隻鰭往前托著
             p.set(s.x, s.y + bob, s.z);
@@ -907,15 +920,36 @@ export function buildManatees(scene, { shadowTex, plan, coarse = false, ambience
             sc.setScalar(a.scale);
             held.compose(p, q, sc);
             off.makeTranslation(0, 0.6, 0.46);
-            m.setMatrixAt(ti, m4.multiplyMatrices(held, off));
+            m4.multiplyMatrices(held, off);
           } else if (carry === 'table') {
             // 坐著吃：餐盤放在面前的桌上
             p.set(s.x + Math.sin(a.heading) * 0.55, s.y + 0.64, s.z + Math.cos(a.heading) * 0.55);
             e.set(0, a.heading, 0);
             q.setFromEuler(e);
             sc.setScalar(1);
-            m.setMatrixAt(ti, m4.compose(p, q, sc));
-          } else m.setMatrixAt(ti, zero);
+            m4.compose(p, q, sc);
+          } else on = false;
+          // 區域放在餐盤上的東西（玩家做的漢堡，jinghai-serve.js）：拿起餐盤那一刻問 onPick 要不要給一樣，跟著餐盤走；
+          // 坐下吃的時候分三口變小，吃完（不再端著也不在桌上）就收掉
+          if (api.onPick && carry === 'tray' && a.lastCarry !== 'tray' && !a.carryObj && a.lastCarry !== undefined) {
+            a.carryObj = api.onPick(s.x, s.z) || null;
+            if (a.carryObj) { a.carryObj.matrixAutoUpdate = false; group.add(a.carryObj); }
+          }
+          // 上面放了玩家那顆的，餐盤換成沒有漢堡的那一份
+          const bare = on && a.carryObj && a.bare;
+          m.setMatrixAt(ti, on && !bare ? m4 : zero);
+          if (a.bare) a.bare.m.setMatrixAt(a.bare.i, bare ? m4 : zero);
+          const co = a.carryObj;
+          if (co && (carry === 'tray' || carry === 'table')) {
+            const bite = carry === 'table' && s.since != null ? Math.floor(Math.min(0.99, s.since / (s.since + s.left)) * 3) : 0;
+            const k = co.userData.k * (1 - bite * 0.28);
+            co.matrix.multiplyMatrices(m4, off.makeTranslation(-0.1, 0.02, 0.02)).multiply(rot.makeScale(k, k, k));
+          } else if (co) {
+            co.removeFromParent();
+            co.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
+            a.carryObj = null;
+          }
+          a.lastCarry = carry;
         }
         // 紙袋提在 x 正那邊，跟著走路晃
         for (const [h, kind] of [[a.bag, 'bag'], [a.togo, 'togo']]) {
