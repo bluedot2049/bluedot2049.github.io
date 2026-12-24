@@ -204,7 +204,7 @@ export class Parade {
     this.pools.visible = any;
     if (any) this.pools.instanceMatrix.needsUpdate = this.pools.instanceColor.needsUpdate = true;
     // 人
-    const step = t * 1.75 * Math.PI;
+    const step = t * PARADE.step * Math.PI;
     for (const p of this.people) {
       frame(p.s, p.x, 0, _m);
       if (!seen(_d)) continue;

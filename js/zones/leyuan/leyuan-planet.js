@@ -20,6 +20,7 @@ import { sag } from './leyuan-craft.js';
 import { GlobeNet } from './globe-net.js';
 import { BeastLand } from './leyuan-beast.js';
 import { BallWay } from './leyuan-way.js';
+import { BallFerry } from './leyuan-ferry.js';
 import { buildBig, deckAt, bigBlocks, inMouth } from './leyuan-big.js';
 import { buildRing, ringDeckAt, ringBlocks } from './leyuan-ring.js';
 import { buildMine, mineDeckAt, mineBlocks, inPit, mineFolk, FOLK } from './leyuan-mine.js';
@@ -29,6 +30,7 @@ import { Passengers } from './planet-ride.js';
 import { homeOnBall } from './leyuan-egg.js';
 import { Moles, fromTo } from './leyuan-mole.js';
 import { Parade } from './leyuan-parade.js';
+import { Steam, hands } from './leyuan-organ.js';
 
 // 來回走：第 t 秒在哪（-1 到 1）、臉轉了多少（0 往前、π 往回），兩頭停一下再回身
 function pace(t, leg, rest) {
@@ -127,8 +129,7 @@ export function buildPlanet(scene, { coarse = false } = {}) {
     onRoad(ROADS.main, 4 / R, 0, dir, ahead);
     spin(stand(dir, ahead, gate()), gateSun(), (t, o) => o.makeRotationY(t * 0.35).setPosition(0, GATE.sun + 0.12 * Math.sin(t * 0.8), 0));
     for (const lat of [-GATE.half, GATE.half]) { onRoad(ROADS.main, 4 / R, lat, dir, ahead); stand(dir, ahead, null, [0.85, 0.85]); }
-    const ferry = corner(SQ.noon, 7, 7, dir, ahead).clone();
-    stand(ferry, ahead, boat(), [2.4, 1.4]);
+    const ferry = stand(corner(SQ.noon, 7, 7, dir, ahead), ahead, boat(), [2.4, 1.4]);
     // 摩天輪：黃昏往白天那側的空地中央，穿心線的螺旋繞著它往下。車廂永遠掛直的
     const seats = [];                   // 坐在上面的人：(時刻) → 擺法
     let wheel;
@@ -215,6 +216,7 @@ export function buildPlanet(scene, { coarse = false } = {}) {
   const cast = new Cast({ node, shared, hats: HATS, coarse });
   const figures = new Folk(node, material, L.crowd.length + FOLK + L.seats.length + parade.people.length), passengers = new Passengers(node, material, cast), fireworks = new Fireworks(node, coarse), ringRocks = new SkyRing(node, coarse);
   figures.cast = cast;
+  const steam = new Steam({ node, material, M: L.town.organ });
   const miners = Array.from({ length: FOLK }, (_, i) => ({ look: dress(700 + i, 'dawn', i > 3) })), shades = new Shades(node, L.crowd.length + parade.people.length + 12, shadeMaterial(shared));
   // 員工的掃把
   const brooms = new THREE.InstancedMesh(mergeGeometries([paint(new THREE.CylinderGeometry(0.022, 0.022, 1.15, 5).rotateX(0.62).translate(0.12, 0.62, 0.42), COL.wood), paint(new THREE.CylinderGeometry(0.05, 0.17, 0.3, 6).rotateX(0.62).translate(0.12, 0.14, 0.76), COL.cloth[2])]), material, 16);
@@ -285,6 +287,7 @@ export function buildPlanet(scene, { coarse = false } = {}) {
     const A = ACT, turn = Math.floor(t / 6 + p.beat), h = hash(turn, p.beat * 1000, 17), wave = Math.sin(t * 7.5 + p.beat * 5);
     A.w = 0; A.step = 0; A.l = A.r = A.sit = 0; A.yaw = A.pitch = undefined; A.shut = A.calm = false;
     if (p.broom) { A.l = -0.8 + 0.12 * wave; A.r = -1 - 0.12 * wave; A.yaw = 0; A.pitch = 0.3; }
+    else if (p.plays) { hands(t, A.hands ??= {}); if (A.hands.rest) { A.l = A.r = -0.5; A.yaw = 0.7 * Math.sin(t * 0.5); } else { A.l = -1.32 + 0.34 * A.hands.l; A.r = -1.32 + 0.34 * A.hands.r; A.yaw = 0.18 * Math.sin(t * 0.9); A.pitch = 0.16; } }
     else if (land?.live && (p.awe || p.to != null)) { A.yaw = 0; A.pitch = -0.08; A.calm = true; }
     else if (p.keeper) { if (h < 0.3) A.r = -2.5 + 0.3 * wave; else A.l = A.r = -0.75; }
     else if (k > 0.5) { if (p.beat < 5) A.r = -2.6 + 0.3 * wave; if (p.beat < 2) A.l = -2.6 - 0.3 * wave; }
@@ -305,6 +308,7 @@ export function buildPlanet(scene, { coarse = false } = {}) {
     for (const k of L.chunks) if (k.dir) k.mesh.visible = k.dir.dot(top) > hide;
     figures.begin();
     shades.begin();
+    world.sound?.begin();
     let nb = 0;
     for (const p of L.crowd) {
       let a = p.mid, yaw = (p.face || 0) + (p.off || 0), bob = 0, sway = 0, step = null, see = false;
@@ -332,7 +336,8 @@ export function buildPlanet(scene, { coarse = false } = {}) {
         if (k > 0.6 && p.beat < 3.4) bob = 0.09 * Math.abs(Math.sin((t + p.beat) * 4.2));
       }
       yaw = beastYaw(p, t, dt, yaw);
-      shades.put(globe, dir, p.tall);
+      world.sound?.meet(dir, p, step !== null);
+      if (p.up) bob = p.up; else shades.put(globe, dir, p.tall);
       globe.frame(dir, ahead, bob, m4).multiply(RY.makeRotationY(yaw));
       if (p.broom) brooms.setMatrixAt(nb++, m4);
       m4.multiply(RZ.makeRotationZ(sway)).multiply(S.makeScale(1, p.tall, 1));
@@ -346,6 +351,7 @@ export function buildPlanet(scene, { coarse = false } = {}) {
     moles.den = land;
     moles.lens = moles.eye?.() ?? null;
     moles.update(t, dt, { me: moles.me?.() ?? null, lane: (u) => parade.lane(u), balloon: (u) => parade.balloon(u), seen, shades, litAt });
+    steam.place(t, (d) => d.dot(top) > tallSeen);
     // 摩天輪、升降塔上坐著的
     if (!local || eye.length() > R) for (const p of L.seats) figures.put(p.at(t, m6), p.look, 0.15, p, SEATED);
     // 礦車那邊的員工和排隊的人：坑裡的坐在車上才擺
@@ -522,14 +528,11 @@ export function buildPlanet(scene, { coarse = false } = {}) {
   }
 
   // 出口長在球上：平的座標每幀跟著球更新
-  const ferryExit = { x: 0, z: 0, r: 3, to: 'gallery', gate: true, title: '渡船', label: '回去' };
   const places = SQUARES.map((s) => ({ ...s, subtitle: '' })), HOME = { name: '樂園', subtitle: 'Aurifodina' };
-  // 一開始站在正午，門的外面，面向黃昏
-  onRoad(ROADS.main, -5 / R, 0, dir, ahead);
+  // 一開始站在正午，門的外面，面向黃昏；小碼頭在左手邊，鏡頭後面沒有船和柱子擋著
+  onRoad(ROADS.main, -5.2 / R, 1.6, dir, ahead);
   globe.stand(dir, ahead);
-  globe.at(L.ferry, ferryExit);
-
-  const exits = [ferryExit], home = homeOnBall({ node, globe, M: L.town.egg, exits, away: () => !!world.ride?.me });
+  const ferry = new BallFerry({ node, globe, shared, M: L.ferry }), exits = [ferry.exit], home = homeOnBall({ node, globe, M: L.town.egg, exits, away: () => !!world.ride?.me });
 
   const net = new GlobeNet(globe, lift, (id) => !!world.ride?.others.has(id));
   // 白獸站的地方：查整顆球的障礙，不照人在哪（每台算出來的面向要一樣）；月台上不算
@@ -547,20 +550,22 @@ export function buildPlanet(scene, { coarse = false } = {}) {
     placeAt(x, z) { globe.dirAt(x, z, probe); return places.find((s) => s.dir.dot(probe) > Math.cos(SQUARE / globe.R)) || null; },
     walkable, findWalkable, findPath, groundY, camFloor: (x, z) => globe.surfaceY(x, z),
     setCurrentRoom() {},
-    globe, now, ride: null, net, way, beastLand: land, shared: { coaster: {}, mole: {} }, moles, parade, cast: L.crowd, judges: [moles.judge, parade.judge],
+    globe, now, ferry, ride: null, net, way, beastLand: land, shared: { coaster: {}, mole: {} }, moles, parade, cast: L.crowd, judges: [moles.judge, parade.judge],
     skip: 0,   // 測試時把時刻往前撥幾毫秒
+    // 聲音要知道的（leyuan-sound.js；sound 是 zone-leyuan.js 放進來的，每幀告訴它誰在旁邊）
+    town: L.town, organ: { M: L.town.organ }, fireworks, sound: null,
     // 這一幀先滾球，再擺路人（zone 的 walkers，排在鏡頭定案之後、裝置和互動鍵之前）
     crowd: {
       performing: true,
       update(dt, player) {
         // 花車經過，站在街中間的人被帶到旁邊；走進吉祥物身體裡的被推開
-        if (!world.ride?.me && player.pos.y < 0.5) {
+        if (!world.ride?.me && !player.boarding && player.pos.y < 0.5) {
           const at = uvOf(globe.dirAt(player.pos.x, player.pos.z, probe), street), side = parade.nudge(at.u, at.lat, dt), to = side !== null ? { u: at.u, lat: side } : moles.nudge(at.u, at.lat, dt);
           if (to) { globe.at(onRoad(ROADS.main, to.u / R, to.lat, probe), flatAt); if (walkable(flatAt.x, flatAt.z)) { player.pos.x = flatAt.x; player.pos.z = flatAt.z; } }
         }
         if (world.ride) world.ride.roll();
         else globe.roll(player.pos.x, player.pos.z);
-        globe.at(L.ferry, ferryExit);
+        ferry.place();
         const ms = now(), t = ms / 1000;
         L.ring.place(ms);
         L.mine.place(ms);

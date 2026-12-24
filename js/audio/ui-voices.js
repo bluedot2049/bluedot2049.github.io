@@ -8,9 +8,9 @@
 import { PENTA, envelope, osc, rub } from './voice-kit.js';
 import { MAT } from './wear-voices.js';
 
-// 每區的根音（Hz，D4–D5 這一個八度）。畫廊星盤夜讀是 D 小調，用同一組音的 F 大調五聲；月球寂靜軌道 A 大調；汀 D♭ 大調。
+// 每區的根音（Hz，D4–D5 這一個八度）。畫廊星盤夜讀是 D 小調，用同一組音的 F 大調五聲；月球寂靜軌道 A 大調；汀 D♭ 大調；樂園的汽笛風琴 B♭ 大調。
 // 海市 haishi.m4a 和沙島還沒對過調，先放 G；鏡宮在海市星廟裡，跟海市同調。
-export const ROOT = { gallery: 349.23, haishi: 392, shenlou: 392, ting: 554.37, jinghai: 440, jinggong: 392 };
+export const ROOT = { gallery: 349.23, haishi: 392, shenlou: 392, ting: 554.37, jinghai: 440, jinggong: 392, leyuan: 466.16 };
 // 各種聲音的音量。由小到大：觸感 < 開關 < 結果 < 有人找你
 export const LEVEL = { focus: 0.035, tap: 0.05, tab: 0.06, up: 0.08, down: 0.08, send: 0.08, far: 0.05, open: 0.1, close: 0.1, deny: 0.13, land: 0.13, confirm: 0.15, seal: 0.15, fail: 0.15, call: 0.2 };
 // 手機喇叭沒有低音，2 kHz 剛好是它最響的地方：清亮的那幾顆再壓

@@ -13,12 +13,14 @@ export class Fireworks {
   constructor(node, coarse) {
     const at = [], vel = [], info = [], col = [], c = new THREE.Color(), up = new THREE.Vector3(0, 0, -1), p = new THREE.Vector3(), g = new THREE.Vector3(), d = new THREE.Vector3();
     this.shells = [];
+    this.spots = [];   // 每一朵炸在哪、大不大、是不是環（聲音用）
     // 前面一朵一朵慢慢來，最後八朵疊在一起
     for (let i = 0; i < 24; i++) {
       const t = i < 16 ? 2 + i * 2.35 + 0.7 * hash(i, 1) : 41 + (i - 16) * 0.55, big = i % 5 === 4 || i > 21, hue = HUES[Math.floor(hash(i, 2) * 4)], hue2 = HUES[Math.floor(hash(i, 3) * 4)];
       g.set((hash(i, 4) - 0.5) * 9, (hash(i, 5) - 0.5) * 9, -R);
       p.set((hash(i, 6) - 0.5) * 34, (hash(i, 7) - 0.5) * 34, -(R + 26 + 16 * hash(i, 8) + (big ? 8 : 0)));
       this.shells.push(t);
+      this.spots.push({ x: p.x, y: p.y, z: p.z, big, ring: i % 4 === 2 });
       const put = (q, v, t0, life, size, hex, dim = 1) => { at.push(q.x, q.y, q.z); vel.push(v.x, v.y, v.z); info.push(t0, life, size); c.set(hex); col.push(c.r * dim, c.g * dim, c.b * dim); };
       for (let k = 0; k < TRAIL; k++) { const f = k / (TRAIL - 1), e = 1 - (1 - f) ** 1.8; put(d.copy(g).lerp(p, e), up.clone().multiplyScalar(0), t - RISE * (1 - f), 0.6, 0.9, '#fff1d8', 0.8); }
       const n = coarse ? Math.round(SPARKS * 0.7) : SPARKS, ring = i % 4 === 2, speed = big ? 34 : 23, a0 = hash(i, 9) * 6.28, q = new THREE.Quaternion().setFromEuler(new THREE.Euler(a0, a0 * 2, 0));

@@ -8,7 +8,7 @@ import { R } from './leyuan-line.js';
 const TAU = 2 * Math.PI, S = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 // ---------- 遊行：一圈五分鐘，永遠在走。煙火每五分鐘一場（leyuan-fireworks.js），隊伍中間剛好那時候走到午夜廣場 ----------
-export const PARADE = { lap: 300, half: 23, wide: 1.45, meet: 24 };
+export const PARADE = { lap: 300, half: 23, wide: 1.45, meet: 24, step: 1.75 };   // step：一秒踏幾步，風琴的拍子也是這個（leyuan-score.js）
 export const paradeAt = (t) => (Math.PI + (TAU * (t - PARADE.meet)) / PARADE.lap) * R;
 // 大街上 u 這裡離隊伍中間多遠（正的是在隊伍前面）
 export const ahead = (u, mid) => { const T = TAU * R; return ((((u - mid) % T) + T * 1.5) % T) - T / 2; };

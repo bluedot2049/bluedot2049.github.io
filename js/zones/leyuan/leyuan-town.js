@@ -15,6 +15,7 @@ import { bigTent, labyrinth, HEDGE, hourglass, sleepyMoon } from './leyuan-wonde
 import { dress } from './leyuan-cast.js';
 import { molehill } from './leyuan-mole.js';
 import { SPOTS, HOLE } from './leyuan-shift.js';
+import { organ, PLAYER } from './leyuan-organ.js';
 import { nest, shell, SHELL, cap, bits, BITS } from './leyuan-egg.js';
 
 const LAT = 4.75;                                 // 攤子離街中間多遠（櫃台貼著路邊，手機直拿才看得到兩邊）
@@ -53,6 +54,11 @@ export function buildTown({ geos, solids, lamps, globe }) {
     if (low.some((p) => p.dot(d) > Math.cos((r + 0.9) / R))) return false;
     return !solids.some((s) => d.dot(s.dir) > near && Math.hypot(Math.max(0, Math.abs(d.dot(s.ex)) * R - s.hw), Math.max(0, Math.abs(d.dot(s.ez)) * R - s.hd)) < r);
   };
+
+  // ---------- 大門旁的汽笛風琴：下了船抬頭就看得到，面向船那邊 ----------
+  onRoad(ROADS.main, 6.2 / R, 8.8, dir);
+  onRoad(ROADS.main, -4 / R, 1, ahead).sub(dir);
+  const pipeOrgan = stand(dir, ahead, organ());
 
   // ---------- 攤子 ----------
   const stalls = [];
@@ -210,15 +216,17 @@ export function buildTown({ geos, solids, lamps, globe }) {
     if (clear(q) < 4.5) continue;
     stand(dir, ahead, { clay: skyLamp(k, dusk ? 'dusk' : 'night', Math.max(0.75, lampOn(dir))), up });
   }
-  return { stalls, skipped, show, sights, isles, clouds, groups, egg };
+  return { stalls, skipped, show, sights, isles, clouds, groups, egg, organ: pipeOrgan };
 }
 
 // ---------- 街上的人：站在攤子前的、顧攤的、看表演的、來回走的，清晨是掃地的員工 ----------
-export function castTown({ stalls, show, sights, egg }) {
+export function castTown({ stalls, show, sights, egg, organ: M }) {
   const out = [], open = stalls.filter((s) => s.zone !== 'dawn'), r = ROADS.main;
   const person = (i, zone, staff) => { const h = (k) => hash(i, k, 9); return { h, base: { look: dress(i, zone, staff), tall: 0.88 + 0.3 * h(3), beat: h(4) * 9 } }; };
   // 顧攤的
   open.forEach((s, i) => { if (!s.keeper) return; const { base } = person(i + 900, s.zone, true); out.push({ ...base, keeper: true, r, lat: s.side * s.keeper, mid: s.a, leg: 0, face: s.side > 0 ? Math.PI / 2 : -Math.PI / 2 }); });
+  // 琴師：站在車上，面向大家（手怎麼按在 leyuan-planet.js 的 busy）
+  { const { base } = person(1120, 'noon', true), at = (z) => V(PLAYER.x, 0, z).applyMatrix4(M).normalize(); out.push({ ...base, tall: 1, keeper: true, plays: true, up: PLAYER.up, dir: at(PLAYER.z), toward: at(PLAYER.z + 1), leg: 0 }); }
   // 攤子前的客人：一兩個一攤，拍照立板前面有人舉著手等
   for (let i = 0; i < 84; i++) {
     const s = open[Math.floor(hash(i, 5, 9) * open.length)], { h, base } = person(i, s.zone);

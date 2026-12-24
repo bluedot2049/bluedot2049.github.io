@@ -80,7 +80,7 @@ const ZONES = {
   duel: { load: () => import('./zones/duel/zone-duel.js') },   // 對影：拍照對戰的專用場地，灰模型（places.js 的 dev）
   dongku: { load: () => import('./zones/dongku/zone-dongku.js') },   // 洞窟：洞裡改走怪物生態的地形灰模型（只留本機，跟 duel 一樣）
   gucheng: { load: () => import('./zones/gucheng/zone-gucheng.js') },   // 古城（暫名）：獵魔教座堂，開了但還在蓋（places.js 的 wip）
-  leyuan: { load: () => import('./zones/leyuan/zone-leyuan.js') },   // 樂園：海邊舊金礦改的遊樂園，灰模型（places.js 的 dev）
+  leyuan: { load: () => import('./zones/leyuan/zone-leyuan.js') },   // 樂園：舊金礦改的遊樂園，一顆走得到每一面的球
 };
 // 渡船能去的地方在 scene/places.js，每個渡口都照那個順序一張一張卡
 
@@ -1040,6 +1040,7 @@ async function start() {
       const ex = world.exits?.find((e) => e.boat);
       if (!ex || player.boarding) return;
       if (Math.hypot(player.pos.x - ex.x, player.pos.z - ex.z) < ex.r) return player.events.onExit(ex, to);
+      if (world.way) return guide.blocked() ? undefined : guide.toShip(to);   // 球面：走遠了平的座標不準，跟著黑眼走
       const goal = player.walkToward(ex.x, ex.z);
       ferryWalk = goal && { ex, to, goal };
     };
@@ -1263,7 +1264,7 @@ async function start() {
   guide.blocked = () => photo.active || selfie.active || player.boarding || !!player.focus?.camPos;
   guide.busy = () => photo.active || selfie.active || player.boarding;
   guide.quiet = () => (player.moving ? 0 : (performance.now() - lastInput) / 1000);   // 按著搖桿一直走不會再送輸入，走著就不算發呆
-  guide.onShip = (ex) => player.events.onExit(ex);
+  guide.onShip = (ex, want) => player.events.onExit(ex, want);
   player.actionables.push((x, z) => guide.target(x, z));
   // 一幕劇（core/act.js，zone 匯出 acts）：在地圖上一拍一拍演的戲，找到演員才往下，演到哪一拍黑眼清單多一行。演員跟事件一樣評分、讓人轉頭（happen.more）
   acts = new Acts({ guide, player, params, list: Z.acts?.({ world, scene, vendors, ambience, attention, camera, player, ui, kao, manatee, shadowTex }) ?? [] });

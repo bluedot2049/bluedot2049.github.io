@@ -43,7 +43,7 @@ export function gateSun() {
   return c;
 }
 
-// 渡船：沒有水，船自己浮在小碼頭旁
+// 渡船：沒有水，船自己浮在小碼頭旁。中間空出來給搭船的人坐，帆收在桅杆這邊、船頭留給船夫，位置在 leyuan-ferry.js 的 BOAT
 export function ferry() {
   const p = PAL.noon, c = new Clay(410);
   for (let k = 0; k < 6; k++) c.box(-1.55 + k * 0.62, 0.02, 1.0, 0.56, 0.16 + 0.03 * hash(k, 411), 1.1, [p.wood, p.wall]);
@@ -54,9 +54,9 @@ export function ferry() {
     c.sheet((u, v) => { const w = prof(u) * 0.72; return [(u - 0.5) * 2 * L * 0.9, 0.86 + 0.75 * Math.abs(u - 0.5) ** 2.4 * 4, (v - 0.5) * 2 * w - 0.3]; }, 10, 1, p.wood);
     c.tube([[-L, 1.8, -0.3], [-L - 0.2, 2.15, -0.3], [-L + 0.05, 2.4, -0.3], [-L + 0.3, 2.25, -0.3], [-L + 0.2, 2.05, -0.3]], [0.11, 0.05], 6, p.a);
     c.tube([[0.15, 0.8, -0.3], [0.12, 2.4, -0.3], [0.28, 3.9, -0.3]], [0.08, 0.045], 6, p.wood);
-    c.with({ sway: (x, y) => 0.05 * Math.max(0, x) }, () => c.sheet((u, v) => { const w = 0.35 + 1.35 * Math.sin(Math.PI * (0.12 + 0.7 * v)); return [0.22 + u * w, 3.75 - v * 2.3 + 0.24 * u * (1 - v), -0.3 + 0.42 * Math.sin(u * Math.PI * 0.85)]; }, 4, 7, (i) => (i % 2 ? p.wall : p.a)));
+    c.with({ sway: (x, y) => 0.05 * Math.max(0, x) }, () => c.sheet((u, v) => { const w = 0.3 + 0.92 * Math.sin(Math.PI * (0.12 + 0.7 * v)); return [0.22 + u * w, 3.75 - v * 2.05 + 0.24 * u * (1 - v), -0.3 + 0.34 * Math.sin(u * Math.PI * 0.85)]; }, 4, 7, (i) => (i % 2 ? p.wall : p.a)));
     lantern(c, p, L * 0.86, 1.75, -0.3, 0.35, 0.18);
-    for (const [x, h] of [[-0.8, p.c], [-1.25, p.b]]) c.box(x, 0.88, -0.3, 0.42, 0.34, 0.4, [h, p.wall]);
+    for (const [x, y, h] of [[-1.15, 0.92, p.c], [-1.58, 1.02, p.b]]) c.box(x, y, -0.3, 0.4, 0.34, 0.4, [h, p.wall]);
   });
   c.tube([[1.7, 1.3, 1.4], [1.7, 0.95, 0.9], [1.6, 1.15, 0.4]], 0.025, 4, p.wall);
   return c;

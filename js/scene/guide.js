@@ -117,7 +117,8 @@ export class Guide {
     this.blocked = () => false;     // 攝影、照鏡子、看畫、上船時黑眼先收起來，回來再蹦出來（main 接）
     this.busy = () => false;        // 這時候黑眼鈕和 M 都不理：攝影、自拍、照相館（main 接）
     this.quiet = () => 0;           // 主人多久沒操作了（秒，main 接）：打瞌睡、自己收回去
-    this.onShip = null;             // 跟著走到了渡船：main 打開渡船卡
+    this.onShip = null;             // 跟著走到了渡船：main 打開渡船卡（第二個參數是要翻到哪一區）
+    this.want = null;
     this.ready = false;             // 進門以後才蹦出來（main 在載入畫面收掉時設）
     this.debug = new URLSearchParams(location.search).has('debug');
 
@@ -382,8 +383,26 @@ export class Guide {
     const d = this.rows[i];
     if (!d || this.inside(d)) return;
     this.closeCard();
+    this.want = null;
     if (!this.on) this.turnOn();
     if (this.mode === 'lead' && this.dest === d) return;
+    this.head(d);
+    // 教學（lessons.js 的 eyeFollow）：每種操作說兩次，跟著走過一次就不再說
+    teach('eyeFollow');
+  }
+
+  // 帶人走去渡口（球面上點了別區隊友的名牌）：到了渡船卡直接翻到 want 那一區
+  toShip(want) {
+    const d = this.dests.find((q) => q.ship?.boat);
+    if (!d) return;
+    if (this.isOpen) this.closeCard();
+    if (!this.on) this.turnOn();
+    this.head(d);
+    this.want = want;
+    this.startFollow();
+  }
+
+  head(d) {
     this.dest = d;
     this.mode = 'lead';
     this.done = false;
@@ -391,8 +410,6 @@ export class Guide {
     this.routeT = -Infinity;
     this.follow = null;
     this.chase = null;
-    // 教學（lessons.js 的 eyeFollow）：每種操作說兩次，跟著走過一次就不再說
-    teach('eyeFollow');
   }
 
   // ───────── 在哪裡、去過哪裡 ─────────
@@ -585,7 +602,8 @@ export class Guide {
     this.follow = null;
     this.route = null;
     this.ambience.voice('blink', 0.28);
-    if (followed && d.ship?.boat) this.onShip?.(d.ship);
+    if (followed && d.ship?.boat) this.onShip?.(d.ship, this.want);
+    this.want = null;
     if (this.isOpen) this.render();
   }
 
