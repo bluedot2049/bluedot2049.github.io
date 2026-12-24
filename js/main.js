@@ -807,7 +807,7 @@ async function start() {
     else nearT = null;
     const key = t ? (t.kind === 'exit' ? `${t.p.title}:${t.p.label}` : t.kind === 'lens' ? `lens:${t.p.id}:${t.on}` : t.kind === 'follow' ? `follow:${t.p.id}:${t.p.title}` : t.kind === 'painting' || t.kind === 'pet' || t.kind === 'talk' ? t.p : t.kind) : null;
     // 「坐」印章：站著是坐、坐在地上是躺（再按一次躺下）、躺著或坐座位和邊上是起
-    const code = player.sitCode, sitting = code !== 0, seal = code === -1 ? '躺' : sitting ? '起' : '坐';
+    const code = player.sitCode, sitting = code !== 0, seal = code === -1 && !player.boarding ? '躺' : sitting ? '起' : '坐';
     // 「跳」印章：區域把跳換成別的（洞裡有燈是「燈」，點著亮金）就換字
     const jumpSeal = player.jumpAs?.seal ?? '跳';
     if (jumpSeal !== jumpBtn.textContent) { jumpBtn.textContent = jumpSeal; jumpBtn.setAttribute('aria-label', player.jumpAs?.label ?? '跳躍'); }
@@ -1082,6 +1082,7 @@ async function start() {
   for (const [k, s] of Object.entries(world.shared ?? {})) {
     s.send = (m) => mp?.share(k, m) ?? false;
     s.peer = (id) => mp?.others.get(id)?.ch ?? null;
+    s.id = () => mp?.id ?? '';
   }
 
   // 後製和著色器預先編譯同時進行；載不到就照原本的畫法

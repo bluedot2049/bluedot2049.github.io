@@ -867,7 +867,7 @@ export class Multiplayer {
       const world = this.player.world, seat = t.s > 0 ? world.outdoor.seats[t.s - 1] : null;
       if (net) { net.settle(o.pos); net.pose(g, o); } else o.pos.y = world.groundY(o.pos.x, o.pos.z, t.y ?? o.pos.y);
       o.ch.sitting = t.s !== 0;
-      if (t.s) o.ch.lift = seat ? seat.lift : t.s === -3 ? 0.3 : 0.02;   // -3 坐在邊上垂腳（player.sitCode）
+      if (t.s) o.ch.lift = o.ch.perch ?? (seat ? seat.lift : t.s === -3 ? 0.3 : 0.02);   // -3 坐在邊上垂腳（player.sitCode）；perch 是區域自己擺的高度（樂園的紙月亮）
       o.ch.lying = t.s === -2;
       if (t.f !== o.ch.foodCode) o.ch.setFoodCode(t.f);
       // 顏文字：照收到的變了才換（角色走起來會自己放下，不能每幀拿舊的蓋回去）。只是收掉幾層不出聲；頭上只在換了臉時冒

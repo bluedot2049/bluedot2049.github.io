@@ -18,6 +18,7 @@ import { SPOTS, HOLE } from './leyuan-shift.js';
 import { organ, PLAYER } from './leyuan-organ.js';
 import { nest, shell, SHELL, cap, bits, BITS } from './leyuan-egg.js';
 import { placeBooths } from './leyuan-snap.js';
+import { placeScenes, inView, photographers } from './leyuan-portrait.js';
 
 const LAT = 4.75;                                 // 攤子離街中間多遠（櫃台貼著路邊，手機直拿才看得到兩邊）
 const SLOTS = [14, 19, 24, 29];                   // 一段街上的攤位離廣場中心幾公尺，兩個方向、街的兩側都有
@@ -42,6 +43,7 @@ export function buildTown({ geos, solids, lamps, globe }) {
     geos.push(g.applyMatrix4(M));
     if (half) solids.push({ dir: at, ex: V().setFromMatrixColumn(M, 0), ez: V().setFromMatrixColumn(M, 2), hw: half[0], hd: half[1], id, tall, wide });
     if (lamp && on > 0.05) lamps.push({ p: V(...lamp).applyMatrix4(M), on, reach: 4.8, power: 0.85 });
+    M.fid = id;
     return M;
   };
   // 會不會撞到已經蓋好的東西：柱子、車站，和離地四公尺半以內的軌道
@@ -62,6 +64,8 @@ export function buildTown({ geos, solids, lamps, globe }) {
   const pipeOrgan = stand(dir, ahead, organ());
   // 三條飛車出口旁的取照亭（leyuan-snap.js）
   const booths = placeBooths(stand);
+  // 四個廣場的攝影師和立牌（leyuan-portrait.js）
+  const scenes = placeScenes(stand);
 
   // ---------- 攤子 ----------
   const stalls = [];
@@ -158,7 +162,7 @@ export function buildTown({ geos, solids, lamps, globe }) {
     dir.set(s * Math.cos(a) + 0.17 * (hash(i, 83) - 0.5), z + 0.17 * (hash(i, 84) - 0.5), s * Math.sin(a) + 0.17 * (hash(i, 85) - 0.5)).normalize();
     if ([dir.x, dir.y, dir.z].some((k) => Math.abs(k) * R < 7.6) || SQUARES.some((q) => q.dir.dot(dir) > Math.cos((SQUARE + 2) / R))) continue;
     ahead.set(hash(i, 86) - 0.5, hash(i, 87) - 0.5, hash(i, 88) - 0.5);
-    if (!free(dir, ahead, 1.1, 1.1, 0.5) || low.some((p) => p.dot(dir) > Math.cos(3.4 / R)) || sights.some((q) => q.dir.dot(dir) > Math.cos(9.5 / R))) continue;
+    if (!free(dir, ahead, 1.1, 1.1, 0.5) || low.some((p) => p.dot(dir) > Math.cos(3.4 / R)) || sights.some((q) => q.dir.dot(dir) > Math.cos(9.5 / R)) || inView(scenes, dir, true)) continue;
     const h = 3 + 2.6 * hash(i, 89);
     stand(dir, ahead, { clay: tree(i, zoneOf(dir), h, lampOn(dir)), half: [0.3, 0.3], tall: h, wide: 0.75 });
   }
@@ -166,7 +170,7 @@ export function buildTown({ geos, solids, lamps, globe }) {
   // ---------- 草叢：三條路的兩邊、廣場外圈、樹腳。不擋路 ----------
   const inside = (d) => solids.some((s) => d.dot(s.dir) > 0.98 && Math.abs(d.dot(s.ex)) * R < s.hw + 0.1 && Math.abs(d.dot(s.ez)) * R < s.hd + 0.1);
   let t = 0;
-  const grow = (s = 1) => { const i = t++; ahead.set(hash(i, 71) - 0.5, hash(i, 72) - 0.5, hash(i, 73) - 0.5); if (!inside(dir) && !inEgg(dir) && !hole(dir) && !low.some((p) => p.dot(dir) > Math.cos(1.7 / R))) stand(dir, ahead, { clay: tuft(i, zoneOf(dir), lampOn(dir), s) }); };
+  const grow = (s = 1) => { const i = t++; ahead.set(hash(i, 71) - 0.5, hash(i, 72) - 0.5, hash(i, 73) - 0.5); if (!inside(dir) && !inEgg(dir) && !hole(dir) && !inView(scenes, dir) && !low.some((p) => p.dot(dir) > Math.cos(1.7 / R))) stand(dir, ahead, { clay: tuft(i, zoneOf(dir), lampOn(dir), s) }); };
   for (const r of Object.values(ROADS)) for (let k = 0; k < (r === ROADS.main ? 150 : 74); k++) {
     const a = ((k + 0.8 * hash(k, 74)) / (r === ROADS.main ? 150 : 74)) * 2 * Math.PI;
     onRoad(r, a, (k % 2 ? 1 : -1) * (3.85 + 1.1 * hash(k, 75) ** 2 + (hash(k, 76) < 0.3 ? 2.6 : 0)), dir);
@@ -219,11 +223,11 @@ export function buildTown({ geos, solids, lamps, globe }) {
     if (clear(q) < 4.5) continue;
     stand(dir, ahead, { clay: skyLamp(k, dusk ? 'dusk' : 'night', Math.max(0.75, lampOn(dir))), up });
   }
-  return { stalls, skipped, show, sights, isles, clouds, groups, egg, organ: pipeOrgan, booths };
+  return { stalls, skipped, show, sights, isles, clouds, groups, egg, organ: pipeOrgan, booths, scenes };
 }
 
 // ---------- 街上的人：站在攤子前的、顧攤的、看表演的、來回走的，清晨是掃地的員工 ----------
-export function castTown({ stalls, show, sights, egg, organ: M }) {
+export function castTown({ stalls, show, sights, egg, organ: M, scenes }) {
   const out = [], open = stalls.filter((s) => s.zone !== 'dawn'), r = ROADS.main;
   const person = (i, zone, staff) => { const h = (k) => hash(i, k, 9); return { h, base: { look: dress(i, zone, staff), tall: 0.88 + 0.3 * h(3), beat: h(4) * 9 } }; };
   // 顧攤的
@@ -263,6 +267,8 @@ export function castTown({ stalls, show, sights, egg, organ: M }) {
     const { base } = person(i + 1100, 'dawn', true), spot = (u, w) => V(u, 0, w).applyMatrix4(egg).normalize();
     out.push({ ...base, broom: true, dir: spot(x - 0.7, z - 0.35), toward: spot(BITS[k][0] + (i ? 0.6 : 0.2), BITS[k][1]), leg: 0 });
   });
+  // 攝影師和等著拍的人
+  out.push(...photographers(scenes));
   // 掃地的員工：一人一段，慢慢往前掃，掃到底回頭
   for (let i = 0; i < 8; i++) {
     const { h, base } = person(i + 800, 'dawn', true);

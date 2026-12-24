@@ -75,7 +75,10 @@ float sunlit(float ndl) {
 const GONE = '#include <clipping_planes_fragment>\nif (vGone > 0. && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < vGone) discard;';
 const SHADE = `#include <lights_fragment_begin>
 #if NUM_DIR_LIGHTS > 0
-if (sunOn > 0.) reflectedLight.directDiffuse *= mix(1., sunlit(max(0., dot(normal, directionalLights[0].direction))), sunOn);
+{ // 只扣太陽那一份：閃光燈照在影子裡照樣亮
+  float ndl = dot(normal, directionalLights[0].direction);
+  if (sunOn > 0. && ndl > 0.) reflectedLight.directDiffuse = max(vec3(0.), reflectedLight.directDiffuse - (1. - sunlit(ndl)) * sunOn * ndl * directionalLights[0].color * BRDF_Lambert(diffuseColor.rgb));
+}
 #endif`;
 
 export function wire(m, shared, edit) {

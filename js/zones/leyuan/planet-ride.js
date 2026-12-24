@@ -191,6 +191,7 @@ export class PlanetRide {
       P.carry(this.stepFn);
       P.focus.sit = true;
     }
+    P.focus.down = before && r.t > HOP ? () => this.getOff() : null;
     if (m > r.m && phase > OFF_AFTER) this.getOff();
   }
 

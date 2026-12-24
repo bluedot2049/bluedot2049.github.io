@@ -13,7 +13,7 @@ const S = THREE.MathUtils.smoothstep, _v = V(0, 0, 0), _n = V(0, 0, 0), _a = V(0
 export const SPOTS = [
   { u: -5.3, lat: -7.4, place: '大門' }, { u: -7.7, lat: 15.8, place: '渡船口' }, { u: -17.3, lat: -26, place: '樹籬迷宮' }, { u: -27.5, lat: 28.3, place: '礦車站' },
   { u: 42.6, lat: -28.7, place: '摩天輪' }, { u: 41.7, lat: 27.1, place: '穿心線洞口' }, { u: 67.5, lat: 12.8, place: '黃昏廣場' }, { u: 84.3, lat: -50.8, place: '沙漏' },
-  { u: 119.7, lat: 6.5, place: '午夜廣場' }, { u: -107.5, lat: 18.4, place: '大帳篷' }, { u: -77, lat: 40.4, place: '月亮' }, { u: -57.8, lat: -4.3, place: '清晨廣場' },
+  { u: 120.2, lat: -9.5, place: '午夜廣場' }, { u: -107.5, lat: 18.4, place: '大帳篷' }, { u: -77, lat: 40.4, place: '月亮' }, { u: -57.8, lat: -4.3, place: '清晨廣場' },
   { u: 26.2, lat: 61.3, place: '北極' }, { u: 22.2, lat: -61.3, place: '南極' },
   { dir: AX.X, place: '地心', r: SHAFT.core - 0.06, tall: 9 },
 ];

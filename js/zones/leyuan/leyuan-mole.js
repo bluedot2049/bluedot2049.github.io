@@ -10,7 +10,7 @@ import { V, R, ROADS, onRoad } from './leyuan-roads.js';
 import { SPOTS, MEET, shiftAt, nextMeet } from './leyuan-shift.js';
 
 const TAU = 2 * Math.PI, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), clamp = THREE.MathUtils.clamp, S = THREE.MathUtils.smoothstep;
-const FUR = ['#1f5563', '#3f8f9c'], FUR2 = ['#2b6b79', '#58a7b0'], BELLY = ['#f0d3ae', '#fff0d8'], PINK = ['#e8705f', '#ffab98'], HELM = ['#b8322c', '#ee6448'], DARK = '#1b2f3d', CREAM = '#fff3df';
+export const FUR = ['#1f5563', '#3f8f9c'], FUR2 = ['#2b6b79', '#58a7b0'], BELLY = ['#f0d3ae', '#fff0d8'], PINK = ['#e8705f', '#ffab98'], HELM = ['#b8322c', '#ee6448'], DARK = '#1b2f3d', CREAM = '#fff3df';
 const WHO = [
   { size: 1.28, lamp: 0.95, slouch: 0, idle: 0.25, step: 1, acts: ['wave', 'cheer', 'spin', 'dig', 'belly', 'wave'] },
   { size: 1.36, lamp: 0, slouch: 0.13, idle: 0.55, step: 0.7, acts: ['wave', 'watch', 'stretch', 'watch', 'point'] },

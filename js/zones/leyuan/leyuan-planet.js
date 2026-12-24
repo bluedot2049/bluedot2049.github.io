@@ -288,12 +288,18 @@ export function buildPlanet(scene, { coarse = false } = {}) {
     A.w = 0; A.step = 0; A.l = A.r = A.sit = 0; A.yaw = A.pitch = undefined; A.shut = A.calm = false;
     if (p.broom) { A.l = -0.8 + 0.12 * wave; A.r = -1 - 0.12 * wave; A.yaw = 0; A.pitch = 0.3; }
     else if (p.plays) { hands(t, A.hands ??= {}); if (A.hands.rest) { A.l = A.r = -0.5; A.yaw = 0.7 * Math.sin(t * 0.5); } else { A.l = -1.32 + 0.34 * A.hands.l; A.r = -1.32 + 0.34 * A.hands.r; A.yaw = 0.18 * Math.sin(t * 0.9); A.pitch = 0.16; } }
+    else if (p.shoots != null) {
+      // 攝影師：罩在黑布裡彎著腰，數拍子的時候舉起一隻手；清晨那位頭一點一點的
+      const left = world.portraits?.left(p.shoots) ?? null, doze = p.shoots === 3 && (left === null || (left < 4 && left > 1));
+      A.l = -1.15; A.r = left !== null && !doze ? -2.75 + 0.1 * wave : -1.15; A.yaw = 0; A.pitch = doze ? 0.32 + 0.16 * Math.sin(t * 1.1) : 0.2; A.calm = true;
+    }
     else if (land?.live && (p.awe || p.to != null)) { A.yaw = 0; A.pitch = -0.08; A.calm = true; }
     else if (p.keeper) { if (h < 0.3) A.r = -2.5 + 0.3 * wave; else A.l = A.r = -0.75; }
     else if (k > 0.5) { if (p.beat < 5) A.r = -2.6 + 0.3 * wave; if (p.beat < 2) A.l = -2.6 - 0.3 * wave; }
     else if (p.fan) { if (see && p.beat < 6) { A.r = -2.5 + 0.35 * wave; A.yaw = 0; } }
     else if (p.does === 'buy') { if (h < 0.22) { A.r = -1.45; A.yaw = 0; } else if (h < 0.5) { A.r = -1.75 - 0.3 * Math.max(0, Math.sin(t * 2.6 + p.beat)); A.yaw = 0.1; A.pitch = 0.12; } else if (h < 0.6) A.pitch = -0.35; }
     else if (p.does === 'show') { A.yaw = 0; A.pitch = -0.12; if (h < 0.4) A.l = A.r = -2.4 + 0.25 * wave; }
+    else if (p.does === 'wait') { A.yaw = 0.25 * Math.sin(t * 0.5 + p.beat); if (h < 0.3) A.r = -2.4 + 0.3 * wave; }
     else if (p.does === 'gaze') { A.yaw = 0.15 * Math.sin(t * 0.4 + p.beat); A.pitch = -0.42; if (h < 0.2) A.r = -2; }
     return A;
   }
@@ -371,7 +377,7 @@ export function buildPlanet(scene, { coarse = false } = {}) {
     for (const p of seg) node.worldToLocal(p);
     const want = new Map();
     if (!world.ride?.aboard) for (const o of [...nearby(), ...parade.boxes, ...moles.boxes]) {
-      if (!o.id) continue;
+      if (!o.id || o.id === world.posing) continue;   // 自己正站在它後面拍照的立牌不淡
       // 換成這件東西自己的方向，線段跟盒子碰不碰得到
       const lo = [-o.hw - o.wide, 0.3, -o.hd - o.wide], hi = [o.hw + o.wide, o.tall, o.hd + o.wide], a = [seg[0].dot(o.ex), seg[0].dot(o.dir) - R, seg[0].dot(o.ez)], b = [seg[1].dot(o.ex), seg[1].dot(o.dir) - R, seg[1].dot(o.ez)];
       let t0 = 0, t1 = 1;
@@ -550,10 +556,10 @@ export function buildPlanet(scene, { coarse = false } = {}) {
     placeAt(x, z) { globe.dirAt(x, z, probe); return places.find((s) => s.dir.dot(probe) > Math.cos(SQUARE / globe.R)) || null; },
     walkable, findWalkable, findPath, groundY, camFloor: (x, z) => globe.surfaceY(x, z),
     setCurrentRoom() {},
-    globe, now, ferry, ride: null, net, way, beastLand: land, shared: { coaster: {}, mole: {} }, moles, parade, cast: L.crowd, judges: [moles.judge, parade.judge],
+    globe, now, ferry, ride: null, net, way, beastLand: land, shared: { coaster: {}, mole: {}, portrait: {} }, moles, parade, cast: L.crowd, judges: [moles.judge, parade.judge],
     skip: 0,   // 測試時把時刻往前撥幾毫秒
     // 聲音要知道的（leyuan-sound.js；sound 是 zone-leyuan.js 放進來的，每幀告訴它誰在旁邊）
-    booths: L.town.booths, stuff: material, riders: passengers,   // 取照亭、車上的住民（leyuan-snap.js）
+    booths: L.town.booths, scenes: L.town.scenes, stuff: material, riders: passengers,   // 取照亭、車上的住民（leyuan-snap.js）
     town: L.town, organ: { M: L.town.organ }, fireworks, sound: null,
     // 這一幀先滾球，再擺路人（zone 的 walkers，排在鏡頭定案之後、裝置和互動鍵之前）
     crowd: {
@@ -589,6 +595,8 @@ export function buildPlanet(scene, { coarse = false } = {}) {
       },
     },
     update(time, pos, fade, camera) { placeSky(camera, cozy, fireworks.flash); },
+    // 相機拍的那一張：淡掉的東西都照原樣。回傳的叫一下就還回去
+    bare() { const a = shared.fadeAmt.value, k = a.clone(), m = shared.me.value, w = m.w; a.set(0, 0, 0, 0); m.w = 0; return () => { a.copy(k); m.w = w; }; },
     figures: cast, seats: L.seats,
     stats: () => ({ shown: shown + cast.n, real: cast.n, crowd: L.crowd.length, stalls: L.town.stalls.length, skipped: L.town.skipped, lamps: L.lamps.length, isles: L.town.isles, clouds: L.town.clouds, groups: L.town.groups, show: Fireworks.at(now()) }),
   });

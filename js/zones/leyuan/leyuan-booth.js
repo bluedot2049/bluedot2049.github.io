@@ -10,7 +10,7 @@ const TAU = 2 * Math.PI, HALF = Math.PI / 2, GOLD = '#dba43c', PAPER = '#fff6e2'
 const disc = (r) => new THREE.Shape().absarc(0, 0, r, 0, TAU);
 
 // 鏡頭朝 +z 的蛇腹相機，鏡頭口在原點。on 是夜裡亮幾成
-function bellows(c, p, on) {
+export function bellows(c, p, on) {
   c.push(0, 0, 0, { rx: HALF });   // 接下來的「往上」是往前
   c.lathe([[0.2, -0.42], [0.31, -0.4], [0.31, -0.32], [0.24, -0.28], [0.26, -0.06], [0.34, 0], [0.34, 0.05], [0.25, 0.06], [0.23, -0.04]], 14, (i) => (i < 3 ? p.dark : i < 5 ? [p.a, p.c] : p.wall));
   c.with({ light: 0.25 + 0.35 * on }, () => c.lathe([[0.235, -0.04], [0.15, 0.02], [0, 0.045]], 12, (i, j) => (i ? ['#2c4f63', '#8fd0d8'] : j % 6 === 1 ? '#ffffff' : '#1d3346')));

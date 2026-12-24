@@ -3,19 +3,15 @@
 // 樂園的設施快照：三條飛車各有一台飄在軌道旁的相機，車過去就閃一下（照伺服器時間，誰都看得到）；坐在車上的人被拍進一張紙框照片，變成取件單，下車走到取照亭「取照片」才看得到。模型在 leyuan-booth.js
 // 照片只在自己這台畫：閃白蓋著的那一格多畫一張 3:2 的圖，紙框之後慢慢印。同一條線沒領的最多留三張（取照亭的繩子上三格）
 import * as THREE from 'three';
-import { AX, MINE, line, ringLine, mineLine, pit } from './leyuan-line.js';
+import { AX, line, ringLine, mineLine, pit } from './leyuan-line.js';
 import { V, R, ROADS, onRoad, lampOn } from './leyuan-roads.js';
 import { carAt } from './leyuan-big.js';
 import { ringCar } from './leyuan-ring.js';
 import { mineCar } from './leyuan-mine.js';
-import { PAL } from './leyuan-craft.js';
+import { paper, stamp, takeShot, toJpeg } from './leyuan-print.js';
 import { booth, parkCam, slip, SLIPS } from './leyuan-booth.js';
 import { RAILS, seatOf, trainOf } from './planet-ride.js';
 import { addPhoto, album, atLab, collect, discard, loadAlbum, seen } from '../../camera/album.js';
-import { lens } from '../../core/lens.js';
-import { dof } from '../../core/dof.js';
-import { LENSFX } from '../../core/halation.js';
-import { GUIDE_LAYER, TAG_LAYER } from '../../core/scenery.js';
 import { glowTexture } from '../../core/textures.js';
 import { rumble } from '../../controls/gamepad.js';
 import { teach, taught } from '../../controls/lessons.js';
@@ -206,109 +202,51 @@ export class Snaps {
     rumble('shutter');
   }
 
-  // 多畫一張：鏡頭跟著車的座標擺（差一格也不會歪），畫完馬上還回去
+  // 多畫一張：鏡頭跟著車的座標擺（差一格也不會歪），畫完馬上還回去（leyuan-print.js）
   shoot(me, ms) {
-    const S = SNAPS[RAILS.indexOf(me.w)], ph = this.photo, r = ph.renderer, cam = this.camera, ch = this.player.character, c = seatOf(me.w, me.i, _p), seat = _p.clone();
-    const car = _w.multiplyMatrices(this.globe.node.matrixWorld, me.w.car(me.k, c, ms, _m)), eye = V(S.from[0], S.from[1], S.from[2] + seat.z).applyMatrix4(car), look = V(S.look[0] + seat.x * 0.7, S.look[1] + seat.y, S.look[2] + seat.z).applyMatrix4(car);
-    const size = r.getSize(new THREE.Vector2()), dpr = r.getPixelRatio(), W = this.coarse ? 1350 : 1620, H = (W * 2) / 3, out = document.createElement('canvas');
-    const keep = { p: cam.position.clone(), q: cam.quaternion.clone(), fov: cam.fov, zoom: cam.zoom, aspect: cam.aspect, view: cam.view && { ...cam.view }, layers: cam.layers.mask, on: ch.group.visible, lens: lens.on, dof: dof.on, fx: LENSFX.on };
-    out.width = W; out.height = H;
-    try {
-      cam.layers.disable(GUIDE_LAYER);
-      cam.layers.disable(TAG_LAYER);
-      lens.on = dof.on = LENSFX.on = false;
-      ch.group.visible = true;
-      for (const b of this.boxes) b.m.visible = false;
-      cam.position.copy(eye);
-      cam.up.setFromMatrixColumn(car, 1).normalize();
-      cam.lookAt(look);
-      cam.up.set(0, 1, 0);
-      cam.view = null;
-      cam.zoom = 1;
-      r.setPixelRatio(1);
-      r.setSize(W, H, false);
-      ph.resizeFX(W, H);
-      cam.aspect = W / H;
-      cam.fov = S.fov;
-      cam.updateProjectionMatrix();
-      cam.updateMatrixWorld();
-      const L = ph.flashLight;
-      if (L) { L.position.copy(eye).addScaledVector(_q.setFromMatrixColumn(car, 1), 0.5); L.color.set('#fff1dc'); L.intensity = S.light; }
-      ph.render(0);
-      out.getContext('2d').drawImage(r.domElement, 0, 0, W, H);
-    } finally {
-      cam.layers.mask = keep.layers;
-      lens.on = keep.lens; dof.on = keep.dof; LENSFX.on = keep.fx;
-      ch.group.visible = keep.on;
-      for (const b of this.boxes) b.m.visible = !b.deep || me.w.C === MINE;
-      cam.position.copy(keep.p); cam.quaternion.copy(keep.q);
-      cam.fov = keep.fov; cam.zoom = keep.zoom; cam.aspect = keep.aspect; cam.view = keep.view;
-      cam.updateProjectionMatrix();
-      cam.updateMatrixWorld();
-      r.setPixelRatio(dpr);
-      r.setSize(size.x, size.y, false);
-      ph.resizeFX(size.x, size.y);
-      ph.flashFx?.restore();
-    }
+    const S = SNAPS[RAILS.indexOf(me.w)], c = seatOf(me.w, me.i, _p), seat = _p.clone(), car = _w.multiplyMatrices(this.globe.node.matrixWorld, me.w.car(me.k, c, ms, _m));
+    const out = takeShot({ world: this.world, photo: this.photo, camera: this.camera, character: this.player.character }, {
+      eye: V(S.from[0], S.from[1], S.from[2] + seat.z).applyMatrix4(car), look: V(S.look[0] + seat.x * 0.7, S.look[1] + seat.y, S.look[2] + seat.z).applyMatrix4(car),
+      up: V().setFromMatrixColumn(car, 1).normalize(), fov: S.fov, light: S.light, hide: this.boxes.map((q) => q.m),
+    });
     this.mine.shot = me;
     setTimeout(() => this.print(S, out).catch((e) => console.warn('快照沒印出來', e)), 900);
   }
 
   // 印成紙框照片，收成取件單
   async print(S, shot) {
-    const c = await frame(S, shot, new Date()), blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.92));
+    const d = new Date(), blob = await toJpeg(await frame(S, shot, d));
     if (!blob) return;
-    const d = new Date(), p = (n) => String(n).padStart(2, '0');
-    await addPhoto(blob, { name: `快照-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.jpg`, cam: 'park', kind: 'ride', state: 'lab', lab: S.lab, quiet: true });
+    await addPhoto(blob, { name: `快照-${stamp(d)}.jpg`, cam: 'park', kind: 'ride', state: 'lab', lab: S.lab, quiet: true });
     const old = album().filter((it) => it.state === 'lab' && it.lab === S.lab).slice(0, -KEEP);
     if (old.length) await discard(old);
   }
 }
 
 // ---------- 紙框：米色的紙，底下一條印這條線的記號、整趟的高低（一點是拍的地方）、日期 ----------
-export async function frame(S, shot, date) {
-  try { await document.fonts.load('44px AlchemyGallery', '0'); } catch {}
-  const W = shot.width, H = shot.height, u = W / 1620, m = 62 * u, foot = 190 * u, c = document.createElement('canvas'), g = c.getContext('2d'), p = PAL[S.zone], ink = p.dark, hue = S.id === 'mine' ? '#c08a2c' : p.a;
-  c.width = Math.round(W + m * 2);
-  c.height = Math.round(H + m + foot);
-  g.fillStyle = '#f8f0dd';
-  g.fillRect(0, 0, c.width, c.height);
-  g.drawImage(shot, m, m);
-  g.strokeStyle = ink;
-  g.lineWidth = 3 * u;
-  g.strokeRect(m - 9 * u, m - 9 * u, W + 18 * u, H + 18 * u);
-  const y = H + m + 104 * u, x0 = m + 62 * u, r = 34 * u;
-  // 記號
-  g.lineCap = g.lineJoin = 'round';
-  g.strokeStyle = g.fillStyle = hue;
-  g.lineWidth = 8 * u;
-  g.beginPath(); g.arc(x0, y, r, 0, 2 * Math.PI); g.stroke();
-  if (S.id === 'heart') { g.beginPath(); g.moveTo(x0, y - r * 1.55); g.lineTo(x0, y + r * 1.3); g.stroke(); g.beginPath(); g.moveTo(x0, y + r * 1.95); g.lineTo(x0 - r * 0.45, y + r * 1.2); g.lineTo(x0 + r * 0.45, y + r * 1.2); g.closePath(); g.fill(); }
-  else if (S.id === 'ring') { g.lineWidth = 6 * u; g.beginPath(); g.ellipse(x0, y, r * 1.62, r * 0.45, -0.35, 0, 2 * Math.PI); g.stroke(); }
-  else { g.beginPath(); g.arc(x0, y, r * 0.27, 0, 2 * Math.PI); g.fill(); }
-  // 日期：煉金體的數字，靠右
-  const two = (n) => String(n).padStart(2, '0'), text = `${date.getFullYear()}·${two(date.getMonth() + 1)}·${two(date.getDate())}`, size = 54 * u, adv = (ch) => (ch === '·' ? 0.5 : 0.64) * size;
-  let x = m + W - 6 * u - [...text].reduce((s, ch) => s + adv(ch), 0);
-  const right = x - 70 * u;
-  g.font = `${size}px AlchemyGallery, serif`;
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.fillStyle = ink;
-  for (const ch of text) { g.fillText(ch, x + adv(ch) / 2, y); x += adv(ch); }
+export const frame = (S, shot, date) => paper(shot, {
+  zone: S.zone, hue: S.id === 'mine' ? '#c08a2c' : undefined,
+  mark(g, x, y, r, u) {
+    g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.stroke();
+    if (S.id === 'heart') { g.beginPath(); g.moveTo(x, y - r * 1.55); g.lineTo(x, y + r * 1.3); g.stroke(); g.beginPath(); g.moveTo(x, y + r * 1.95); g.lineTo(x - r * 0.45, y + r * 1.2); g.lineTo(x + r * 0.45, y + r * 1.2); g.closePath(); g.fill(); }
+    else if (S.id === 'ring') { g.lineWidth = 6 * u; g.beginPath(); g.ellipse(x, y, r * 1.62, r * 0.45, -0.35, 0, 2 * Math.PI); g.stroke(); }
+    else { g.beginPath(); g.arc(x, y, r * 0.27, 0, 2 * Math.PI); g.fill(); }
+  },
   // 一趟的高低：虛線是地面
-  const L = S.line(), hs = L.pts.map((q) => Math.hypot(...q) - R), lo = Math.min(0, ...hs), hi = Math.max(0, ...hs), left = x0 + r * 1.62 + 60 * u, tall = 104 * u, Y = (h) => y + tall / 2 - ((h - lo) / (hi - lo)) * tall, X = (k) => left + ((right - left) * k) / (hs.length - 1);
-  g.lineWidth = 2.5 * u;
-  g.strokeStyle = ink;
-  g.globalAlpha = 0.45;
-  g.setLineDash([3 * u, 11 * u]);
-  g.beginPath(); g.moveTo(left, Y(0)); g.lineTo(right, Y(0)); g.stroke();
-  g.setLineDash([]);
-  g.globalAlpha = 1;
-  g.lineWidth = 5 * u;
-  g.beginPath(); hs.forEach((h, k) => (k ? g.lineTo(X(k), Y(h)) : g.moveTo(X(k), Y(h)))); g.stroke();
-  const at = Math.round((S.at / L.total) * (hs.length - 1));
-  g.fillStyle = hue;
-  g.beginPath(); g.arc(X(at), Y(hs[at]), 13 * u, 0, 2 * Math.PI); g.fill();
-  g.strokeStyle = '#f8f0dd'; g.lineWidth = 4 * u; g.stroke();
-  return c;
-}
+  strip(g, { left, right, y, tall, u, ink, hue }) {
+    const L = S.line(), hs = L.pts.map((q) => Math.hypot(...q) - R), lo = Math.min(0, ...hs), hi = Math.max(0, ...hs), Y = (h) => y + tall / 2 - ((h - lo) / (hi - lo)) * tall, X = (k) => left + ((right - left) * k) / (hs.length - 1);
+    g.lineWidth = 2.5 * u;
+    g.strokeStyle = ink;
+    g.globalAlpha = 0.45;
+    g.setLineDash([3 * u, 11 * u]);
+    g.beginPath(); g.moveTo(left, Y(0)); g.lineTo(right, Y(0)); g.stroke();
+    g.setLineDash([]);
+    g.globalAlpha = 1;
+    g.lineWidth = 5 * u;
+    g.beginPath(); hs.forEach((h, k) => (k ? g.lineTo(X(k), Y(h)) : g.moveTo(X(k), Y(h)))); g.stroke();
+    const at = Math.round((S.at / L.total) * (hs.length - 1));
+    g.fillStyle = hue;
+    g.beginPath(); g.arc(X(at), Y(hs[at]), 13 * u, 0, 2 * Math.PI); g.fill();
+    g.strokeStyle = '#f8f0dd'; g.lineWidth = 4 * u; g.stroke();
+  },
+}, date);

@@ -430,6 +430,7 @@ export class Character {
     const H = S.H, hs = S.hs, N = NECK - this.drop, head = Math.max(hooded ? race.top + 0.15 * race.hs : this.hatY + (HAT_H[L.hat] ?? 0.1) * race.hs * grow, fit?.top ?? 0);
     this.dims = {
       faceY: H * (N + hs * (race.ey + S.fy)),
+      neckY: H * N,                      // 脖子（樂園的立牌要把人墊到這個高度）
       topY: H * (N + hs * head),
       headH: H * hs * head,
       crownY: H * (N + hs * race.top),   // 頭頂，不算帽子

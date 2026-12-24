@@ -976,7 +976,7 @@ export class Player {
   // 「坐」按鈕和 C 鍵：旁邊有座位就坐座位；站在邊上（碼頭、台階、井口）就面朝外坐下垂腳；都沒有就原地坐在地上。
   // 坐在地上再按一次是躺下；躺著、坐邊上、坐座位再按就站起來
   toggleSit() {
-    if (this.boarding) return;
+    if (this.boarding) return this.focus.down?.();
     this.events.onInput('tap');
     if (this.sitting) {
       const f = this.focus;
@@ -1048,7 +1048,8 @@ export class Player {
   }
 
   // 被別的東西抱著走（洞裡被怪物扛走，dongku-watch.js）：跟上船一樣不理會移動、點地面、互動鍵，
-  // 位置和高度每幀交給 step(dt, player, focus)（在這一幀的移動之後、擺角色之前），focus.n 是要面向的反方向；putDown() 放下
+  // 位置和高度每幀交給 step(dt, player, focus)（在這一幀的移動之後、擺角色之前），focus.n 是要面向的反方向；putDown() 放下。
+  // focus.down 給一個函式：這時候可以自己下來，按跳、按坐（起）都叫它（樂園的飛車還沒開、站在立牌後面拍照）
   carry(step) {
     this.exitFocus();
     this.stop();
@@ -1093,6 +1094,7 @@ export class Player {
       if (ch.food) return { kind: 'eat' };
       return { kind: this.focus.kind === 'seat' && this.world.outdoor.seats[this.focus.seat].table ? 'table' : 'stand' };
     }
+    if (this.focus?.target) return this.focus.target;   // 被抱著的時候還能按的（樂園的紀念照：再拍一張）
     if (this.focus || this.pending) return null;
     const x = this.pos.x, z = this.pos.z, list = [];
     // 每一個候選：kind、d 多遠，ax、az 是那樣東西在哪（挑的時候看面向；main.js 讓角色先看它一眼）
@@ -1209,7 +1211,7 @@ export class Player {
   }
 
   jump() {
-    if (this.boarding) return;
+    if (this.boarding) return this.focus.down?.();
     if (this.jumpAs) { this.jumpAs.act(); this.events.onInput('key'); return; }
     if (this.sitting) this.exitFocus();
     if (this.character.sitP > 0) return;   // 還在站起來的途中
