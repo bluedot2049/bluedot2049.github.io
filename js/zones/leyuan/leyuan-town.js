@@ -17,6 +17,7 @@ import { molehill } from './leyuan-mole.js';
 import { SPOTS, HOLE } from './leyuan-shift.js';
 import { organ, PLAYER } from './leyuan-organ.js';
 import { nest, shell, SHELL, cap, bits, BITS } from './leyuan-egg.js';
+import { placeBooths } from './leyuan-snap.js';
 
 const LAT = 4.75;                                 // 攤子離街中間多遠（櫃台貼著路邊，手機直拿才看得到兩邊）
 const SLOTS = [14, 19, 24, 29];                   // 一段街上的攤位離廣場中心幾公尺，兩個方向、街的兩側都有
@@ -59,6 +60,8 @@ export function buildTown({ geos, solids, lamps, globe }) {
   onRoad(ROADS.main, 6.2 / R, 8.8, dir);
   onRoad(ROADS.main, -4 / R, 1, ahead).sub(dir);
   const pipeOrgan = stand(dir, ahead, organ());
+  // 三條飛車出口旁的取照亭（leyuan-snap.js）
+  const booths = placeBooths(stand);
 
   // ---------- 攤子 ----------
   const stalls = [];
@@ -216,7 +219,7 @@ export function buildTown({ geos, solids, lamps, globe }) {
     if (clear(q) < 4.5) continue;
     stand(dir, ahead, { clay: skyLamp(k, dusk ? 'dusk' : 'night', Math.max(0.75, lampOn(dir))), up });
   }
-  return { stalls, skipped, show, sights, isles, clouds, groups, egg, organ: pipeOrgan };
+  return { stalls, skipped, show, sights, isles, clouds, groups, egg, organ: pipeOrgan, booths };
 }
 
 // ---------- 街上的人：站在攤子前的、顧攤的、看表演的、來回走的，清晨是掃地的員工 ----------

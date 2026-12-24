@@ -1523,6 +1523,8 @@ export class Player {
       yaw = Math.abs(rel) < SH_GAZE + 0.9 ? rel : 0;
       pitch = 0;
     }
+    // 坐在區域的車上（carry）：頭朝哪由那邊給（樂園的飛車快到軌道旁的相機了，leyuan-snap.js）
+    if (!this.paused && this.focus?.gaze) ({ yaw, pitch } = this.focus.gaze);
     // 先看再走：剛點了地面，頭先瞄一眼落點（tap 設的 glance）；照路線走快到轉角時，先看向下一段。沒在看別的東西、不是越肩才這樣
     if (!at && free && !eye && !this.shoulder) {
       let g = null;

@@ -26,7 +26,9 @@ export const saveTip = viaShare ? '存下時選「儲存影像」' : '';
 // 多一顆「分享」：存下本來就是分享選單的（iPhone）不用，電腦也不放
 export const canShare = android && 'canShare' in navigator;
 // 相簿裡照片以外的東西。kind 沒寫的是照片（舊版相簿裡的也是）。mate 是湊過去看、收下來的隊友照片（social/peek.js，小圖）；painting 是原野畫架畫的（easel-card.js，舊版）；painting-save 是畫卡（掛在牆上的畫＋銘牌存檔，paintcard.js）
-export const KINDS = { video: '錄影', mirror: '鏡中', 'mirror-save': '存檔', postcard: '明信片', 'postcard-save': '存檔', mate: '隊友', painting: '畫', 'painting-save': '存檔' };
+export const KINDS = { video: '錄影', mirror: '鏡中', 'mirror-save': '存檔', postcard: '明信片', 'postcard-save': '存檔', mate: '隊友', painting: '畫', 'painting-save': '存檔', ride: '快照' };
+// 機器拍好、等本人去拿的地方：一收進來就是取件單，不用洗，也不能交東西給它（樂園的飛車快照，zones/leyuan/leyuan-snap.js）
+export const BOOTHS = { 'leyuan-heart': { name: '穿心線取照亭' }, 'leyuan-ring': { name: '環球線取照亭' }, 'leyuan-mine': { name: '礦車取照亭' } };
 const LATEST = new Set(['mirror-save', 'postcard-save']);
 // 最多留幾張，超過從最舊的刪：畫卡（原野畫架，easel-card.js 的面板上寫著）
 export const KEEP_MAX = { 'painting-save': 3 };
@@ -76,7 +78,7 @@ export function loadAlbum() {
       if (old?.length) await idb(WAIT, 'readwrite', (s) => s.clear());
       items = (await idb(STORE, 'readonly', (s) => s.getAll())) || [];
       // 交給已經不在 LABS 的師傅（例如拿掉的大法師科技）：沒人收得回來，退回還沒洗的
-      for (const it of items) if (it.state === 'lab' && !LABS[it.lab]) { it.state = 'shot'; delete it.lab; await put(it); }
+      for (const it of items) if (it.state === 'lab' && !LABS[it.lab] && !BOOTHS[it.lab]) { it.state = 'shot'; delete it.lab; await put(it); }
     } catch { items = []; }
     changed();
   })());
@@ -257,7 +259,7 @@ export async function collect(lab) {
     for (const [i, it] of polas.entries()) await rush(it, i ? null : show);
   }
   for (const it of got) {
-    if (!it.pola) try { it.blob = await (it.luck ? wash(it, orig, L) : develop(it.blob, L)); } catch {}
+    if (!it.pola && L) try { it.blob = await (it.luck ? wash(it, orig, L) : develop(it.blob, L)); } catch {}
     it.state = 'back';
     it.film = false;
     it.fresh = true;

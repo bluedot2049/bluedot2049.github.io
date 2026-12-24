@@ -16,7 +16,7 @@ import { getSave, savePrint } from './progress.js';
 import { dockR, hugMedia, panelW, uiScale } from '../controls/ui.js';
 import { set as padFocus } from '../controls/padnav.js';
 import { sfx, thing } from '../audio/ui-voices.js';
-import { album, canPick, canShare, discard, folderName, hourMark, KINDS, LABS, labOk, loadAlbum, pickFolder, putBack, saveChosen, saveTip, seen, shareChosen, takeOut, toLab, visible } from '../camera/album.js';
+import { album, BOOTHS, canPick, canShare, discard, folderName, hourMark, KINDS, LABS, labOk, loadAlbum, pickFolder, putBack, saveChosen, saveTip, seen, shareChosen, takeOut, toLab, visible } from '../camera/album.js';
 import { pref, setPref } from './prefs.js';
 import { developing, peek, PLACES, ripen, segments } from '../camera/instant.js';
 import { is } from '../controls/keymap.js';
@@ -368,7 +368,7 @@ export class Pack {
   albumState() {
     const all = album(), out = all.filter((it) => it.state === 'lab').length, n = all.length - out;
     if (!all.length) return '相簿是空的';
-    return `${n} 張` + (out ? `・${out} 張在師傅那裡` : '');
+    return `${n} 張` + (out ? `・${out} 張等你去拿` : '');
   }
 
   // 縮圖網址：同一張照片沿用，不在相簿裡的在 albumPage 還掉
@@ -387,7 +387,7 @@ export class Pack {
     const note = '<p class="album-note" hidden></p>';
     if (!list.length) return '<p class="pack-how">還沒有照片。照片、錄影、明信片、鏡中照片都收在這裡</p>' + note;
     const cell = (it, i) => {
-      if (it.state === 'lab') return `<div class="ph-cell slip"><i class="ink lit"></i><span>取件單</span><small>${LABS[it.lab]?.name ?? ''}</small></div>`;
+      if (it.state === 'lab') return `<div class="ph-cell slip"><i class="ink lit"></i><span>取件單</span><small>${(LABS[it.lab] ?? BOOTHS[it.lab])?.name ?? ''}</small></div>`;
       const on = this.chosen.has(it) ? ' on' : '';
       // 拍立得顯影中：小圖由 paintPola 畫上去
       if (developing(it)) return `<button class="ph-cell pola${on}" data-i="${i}"><img data-pola="${i}" alt=""><b>${it.pola.rare ? '紀念・' : ''}顯影中</b><i class="chk"></i><i class="zoom" title="看大圖"></i></button>`;

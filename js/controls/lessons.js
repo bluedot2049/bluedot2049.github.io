@@ -64,6 +64,9 @@ const L = {
   // 樂園的飛車：坐上去、還沒開的時候（zones/leyuan/leyuan-ride.js）
   // 點地面在車上不算，只說搖桿和鍵
   alight: { acts: [], ms: 4000, demo: 'walk', on: '#joy', text: (k) => `開車前　${say([k === 'pad' ? '左搖桿' : k === 'touch' ? '搖桿' : wasd(), '下車'])}` },
+  // 樂園的飛車快照（zones/leyuan/leyuan-snap.js）：下了車說去哪裡拿；之後再坐，開車後說前面有相機，擺不擺表情自己決定
+  snapGet: { acts: ['interact'], ms: 6000, text: () => '到出口旁的取照亭　領取車上的照片' },
+  snapFace: { acts: ['wheel'], ms: 5000, btn: '#emote-btn', text: (k) => `前面有相機　${say([k === 'touch' ? '點擊發光按鈕' : btn(k, 'wheel', 4), '擺表情'])}` },
   // 洞裡拿到燈以後，跳的那一下改成點燈（zones/dongku/dongku-lamp.js 的 player.jumpAs；手機那顆印章換成「燈」）
   lamp: { acts: [], ms: 5000, btn: '#jump-btn', text: (k) => say([k === 'touch' ? '點擊發光按鈕' : btn(k, 'jump', 3), '點燈']) },
   // 觸控和滑鼠都是拖曳，記同一個；手把是右搖桿，另外記

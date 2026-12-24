@@ -637,6 +637,10 @@ body.photo-guest #ph-shutter { visibility: hidden; }
 #selfie[hidden] { display: none; }
 body.selfie > :not(#stage):not(#selfie) { visibility: hidden; }
 .selfie-flash { position: absolute; inset: 0; background: #fff4e0; opacity: 0; pointer-events: none; }
+/* 樂園的飛車快照（leyuan-snap.js）：車過相機的那一下，墊在按鈕底下 */
+#snap-white { position: fixed; inset: 0; z-index: 4; background: #fff4e0; opacity: 0; pointer-events: none; }
+#snap-white.go { animation: selfie-flash .8s ease-out; }
+@media (prefers-reduced-motion: reduce) { #snap-white { background: rgba(255, 244, 224, .35); } }
 .selfie-flash.go { animation: selfie-flash .8s ease-out; }
 @keyframes selfie-flash { from { opacity: .85; } to { opacity: 0; } }
 .selfie-result {

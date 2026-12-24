@@ -14,7 +14,7 @@ import { pref, setPref } from '../../save/prefs.js';
 import { teach, taught } from '../../controls/lessons.js';
 
 // 三條線：時刻、數字、車在哪、站在月台上沒、下車踩哪、月台多高。seat 是座墊多高，back 是第一排離車尾多遠，seed 抽住民用，room 是鏡頭待得下的地方（沒寫就照直井和地面收），aside 是鏡頭自己轉到旁邊幾成
-const RAILS = [
+export const RAILS = [
   { C: LINE, line, car: carAt, near: bigNear, foot: bigFoot, y: DECK.y, seat: 0.66, back: 0.72, odds: 0.55, seed: [77, 78] },
   { C: RING, line: ringLine, car: ringCar, near: ringNear, foot: ringFoot, y: ringY, seat: 0.5, back: 0.62, odds: 0.62, seed: [76, 79] },
   { C: MINE, line: mineLine, car: mineCar, near: mineNear, foot: mineFoot, y: mineY, seat: 0.4, back: 0.78, odds: 0.5, seed: [74, 75], room: mineRoom, aside: mineAside, between: mineBetween, pull: minePull, close: mineClose },
@@ -24,9 +24,9 @@ const HOP = 0.6, OFF_AFTER = 1.5, REACH = 5;
 const RES = { leave: 4, come: 9 };   // 住民：進站前四秒是上一批，空五秒，再換這一批
 const LOOKS = Array.from({ length: 60 }, (_, i) => dress(i + 300, ['noon', 'dusk', 'night', 'dawn'][i % 4]));
 
-const trainOf = (w, i) => Math.floor(i / w.perTrain);
+export const trainOf = (w, i) => Math.floor(i / w.perTrain);
 // 第 i 個位子：哪一節、車上座標的屁股位置
-function seatOf(w, i, out) {
+export function seatOf(w, i, out) {
   const j = i % w.perTrain, r = Math.floor((j % w.perCar) / w.C.seats);
   out.set(j % w.C.seats ? 0.32 : -0.32, w.seat, -w.C.carLen / 2 + w.back + r * 1.15);
   return Math.floor(j / w.perCar);
@@ -73,7 +73,9 @@ export class Passengers {
       const c = seatOf(w, i, _p);
       w.car(trainOf(w, i), c, ms, _m).multiply(_w.makeTranslation(_p.x, _p.y - 0.2, _p.z)).scale(_s.set(0.9, 0.92, 0.9));
       const e = _m.elements, h = Math.hypot(e[12], e[13], e[14]), dive = -(e[8] * e[12] + e[9] * e[13] + e[10] * e[14]) / (h * 0.9) > 0.3, up = dive && hash(who, i, 6) < 0.6, shake = up ? 0.12 * Math.sin(ms * 0.021 + i * 2) : 0;
-      f.put(_m, LOOKS[Math.floor(hash(who, i, 5) * LOOKS.length)], 0.25, this.who[RAILS.indexOf(w)][i], Object.assign(ACT, { sit: -1.5, l: (up ? -2.75 : -0.95) + shake, r: (up ? -2.75 : -0.95) - shake, pitch: up ? -0.25 : 0 }));
+      Object.assign(ACT, { sit: -1.5, l: (up ? -2.75 : -0.95) + shake, r: (up ? -2.75 : -0.95) - shake, yaw: undefined, pitch: up ? -0.25 : 0 });
+      this.look?.(w, i, ms, ACT);   // 快到軌道旁的相機了，有人轉過去看（leyuan-snap.js）
+      f.put(_m, LOOKS[Math.floor(hash(who, i, 5) * LOOKS.length)], 0.25, this.who[RAILS.indexOf(w)][i], ACT);
     }
     f.end();
   }

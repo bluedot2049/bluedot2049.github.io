@@ -1279,7 +1279,7 @@ async function start() {
   // 畫廊：問號立牌的教學（走近說下一步，互動鍵「問」，泡泡底下那行小字照現在的操作方式寫鍵，所以給 keyOf）、收音機、畫架、地下室會說話的畫
   const PAD_OF = { interact: -1, raise: 6, pack: 8, eye: 5, party: 14 };
   fixtures = Object.entries(Z.fixtures?.({
-    world, player, camera, renderer, ambience, params, manatee, host, visitors, ui, gate, photo, look: () => look,
+    world, player, camera, renderer, ambience, params, manatee, host, visitors, ui, gate, photo, look: () => look, openPhoto: (it) => pack.openView(it),
     isMate: (id) => !!party && [...party.mates.values()].some((o) => o.s === id), back: params.has('from'), openEnv: () => ui.guide(),
     keyOf: (id) => { const k = inputKind(); return k === 'pad' ? padBtn(PAD_OF[id]) : k === 'touch' ? '' : key(id); },
   }) ?? {}).filter(([, f]) => f);
@@ -1289,7 +1289,7 @@ async function start() {
   // 第一次拍到照片：說照片在行囊（lessons.js 的 pack）
   // 第一次拍到照片：放下相機、拍好的那張看完以後才出指引卡（lessons.js 的 pack），不在按快門的當下跳
   let packLater = false;
-  addEventListener('photoadd', (e) => { const k = e.detail?.kind; if (!k?.endsWith('-save') && k !== 'mate') { markTour('photo'); packLater = true; } });
+  addEventListener('photoadd', (e) => { const k = e.detail?.kind; if (!k?.endsWith('-save') && k !== 'mate' && e.detail?.state !== 'lab') { markTour('photo'); packLater = true; } });
   // 畫面上點得到的角色（player.tap）：自己（小跳、回頭看鏡頭）和在場的人（揮手）
   player.tappable = () => [{ id: 'self', group: character.group }, ...(mp ? [...mp.others.values()].map((o) => ({ id: o.id, group: o.ch.group })) : [])];
   if (mp) {
