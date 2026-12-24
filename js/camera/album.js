@@ -26,7 +26,7 @@ export const saveTip = viaShare ? '存下時選「儲存影像」' : '';
 // 多一顆「分享」：存下本來就是分享選單的（iPhone）不用，電腦也不放
 export const canShare = android && 'canShare' in navigator;
 // 相簿裡照片以外的東西。kind 沒寫的是照片（舊版相簿裡的也是）。mate 是湊過去看、收下來的隊友照片（social/peek.js，小圖）；painting 是原野畫架畫的（easel-card.js，舊版）；painting-save 是畫卡（掛在牆上的畫＋銘牌存檔，paintcard.js）
-export const KINDS = { video: '錄影', mirror: '鏡中', 'mirror-save': '存檔', postcard: '明信片', 'postcard-save': '存檔', mate: '隊友', painting: '畫', 'painting-save': '存檔', ride: '快照', park: '紀念照' };
+export const KINDS = { video: '錄影', mirror: '鏡中', 'mirror-save': '存檔', postcard: '明信片', 'postcard-save': '存檔', mate: '隊友', painting: '畫', 'painting-save': '存檔', ride: '快照', park: '紀念照', strip: '四格快照' };
 // 機器拍好、等本人去拿的地方：一收進來就是取件單，不用洗，也不能交東西給它（樂園的飛車快照，zones/leyuan/leyuan-snap.js）
 export const BOOTHS = { 'leyuan-heart': { name: '穿心線取照亭' }, 'leyuan-ring': { name: '環球線取照亭' }, 'leyuan-mine': { name: '礦車取照亭' } };
 const LATEST = new Set(['mirror-save', 'postcard-save']);

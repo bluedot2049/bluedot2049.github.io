@@ -556,10 +556,10 @@ export function buildPlanet(scene, { coarse = false } = {}) {
     placeAt(x, z) { globe.dirAt(x, z, probe); return places.find((s) => s.dir.dot(probe) > Math.cos(SQUARE / globe.R)) || null; },
     walkable, findWalkable, findPath, groundY, camFloor: (x, z) => globe.surfaceY(x, z),
     setCurrentRoom() {},
-    globe, now, ferry, ride: null, net, way, beastLand: land, shared: { coaster: {}, mole: {}, portrait: {} }, moles, parade, cast: L.crowd, judges: [moles.judge, parade.judge],
+    globe, now, ferry, ride: null, net, way, beastLand: land, shared: { coaster: {}, mole: {}, portrait: {}, strip: {} }, moles, parade, cast: L.crowd, judges: [moles.judge, parade.judge],
     skip: 0,   // 測試時把時刻往前撥幾毫秒
     // 聲音要知道的（leyuan-sound.js；sound 是 zone-leyuan.js 放進來的，每幀告訴它誰在旁邊）
-    booths: L.town.booths, scenes: L.town.scenes, stuff: material, riders: passengers,   // 取照亭、車上的住民（leyuan-snap.js）
+    booths: L.town.booths, scenes: L.town.scenes, lantern: L.town.lantern, stuff: material, fresh: () => townMaterial(shared), riders: passengers,   // 取照亭、車上的住民（leyuan-snap.js）
     town: L.town, organ: { M: L.town.organ }, fireworks, sound: null,
     // 這一幀先滾球，再擺路人（zone 的 walkers，排在鏡頭定案之後、裝置和互動鍵之前）
     crowd: {

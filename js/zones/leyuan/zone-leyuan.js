@@ -9,6 +9,7 @@ import { ParkTune } from './leyuan-music.js';
 import { ParkSound } from './leyuan-sound.js';
 import { Snaps } from './leyuan-snap.js';
 import { Portraits } from './leyuan-portrait.js';
+import { Strips } from './leyuan-strip.js';
 
 // 大晴天不加霧，只調一點點對比
 export const grade = { linear: 1, density: 0, desat: 0, cool: 0, contrast: 1.04, vivid: 0, glow: 1, shadow: '#1d232b' };
@@ -40,7 +41,7 @@ export function crowd({ scene, world, shadowTex, ambience }) {
 
 // 上車、坐一圈、下車，別的玩家坐哪；飛車經過時拍的照片、取照亭（排在飛車後面：人在車上擺好了才拍）；廣場上攝影師的紀念照；跟吉祥物合照
 export function fixtures({ world, player, camera, photo, openPhoto, ambience }) {
-  if (world.globe) return { ride: new PlanetRide({ world, player, camera, photo }), snap: new Snaps({ world, player, camera, photo, openPhoto }), portrait: new Portraits({ world, player, camera, photo, ambience }), mole: world.moles.meet({ world, player, camera, photo }) };
+  if (world.globe) return { ride: new PlanetRide({ world, player, camera, photo }), snap: new Snaps({ world, player, camera, photo, openPhoto }), portrait: new Portraits({ world, player, camera, photo, ambience }), strip: new Strips({ world, player, camera, photo, ambience }), mole: world.moles.meet({ world, player, camera, photo }) };
   return { ride: new Ride({ world, player, camera }) };
 }
 
