@@ -212,9 +212,11 @@ function poolMesh(pts, n) {
 
 // 刻線裡的光：六條線、外圈、內圈各一段（seg）。uFill 是從尖角往中間亮到哪裡（u 在尖角是 0、兩個尖角正中是 1），
 // uAmp 是整段多亮。亮起來是乾掉的赭紅裡透出炭火，慢慢呼吸、顆粒閃動，正在往前爬的那一頭特別亮
-function inkMesh(S, pts) {
+// cut：一段直線切幾截（法陣擺在球面上要跟著彎）
+function inkMesh(S, pts, cut = 1) {
   const pos = [], seg = [], us = [], index = [];
-  const quad = (ax, az, bx, bz, ua, ub, s, w) => {
+  const quad = (ax, az, bx, bz, ua, ub, s, w, n = 1) => {
+    if (n > 1) { for (let i = 0; i < n; i++) { const p = i / n, q = (i + 1) / n; quad(lerp(ax, bx, p), lerp(az, bz, p), lerp(ax, bx, q), lerp(az, bz, q), lerp(ua, ub, p), lerp(ua, ub, q), s, w); } return; }
     const len = Math.hypot(bx - ax, bz - az), nx = (-(bz - az) / len) * w / 2, nz = ((bx - ax) / len) * w / 2, b = pos.length / 3;
     pos.push(ax - nx, 0.05, az - nz, ax + nx, 0.05, az + nz, bx + nx, 0.05, bz + nz, bx - nx, 0.05, bz - nz);
     seg.push(s, s, s, s);
@@ -223,8 +225,8 @@ function inkMesh(S, pts) {
   };
   S.lines.forEach(([a, b], s) => {
     const [ax, az] = pts[a], [bx, bz] = pts[b], mx = (ax + bx) / 2, mz = (az + bz) / 2;
-    quad(ax, az, mx, mz, 0, 1, s, 0.06);
-    quad(bx, bz, mx, mz, 0, 1, s, 0.06);
+    quad(ax, az, mx, mz, 0, 1, s, 0.06, cut);
+    quad(bx, bz, mx, mz, 0, 1, s, 0.06, cut);
   });
   // 圓：從每個尖角的方向往兩邊亮過去
   const k = S.points.length;
@@ -276,7 +278,8 @@ function inkMesh(S, pts) {
 }
 
 // x、y、z：法陣中心（y 是石台的高度）。obstacles：火盆、門擋路的範圍會放進去。exits：門在的時候把門口放進去（main.js 的 onExit）
-export function buildHomeCircle({ x, y, z, R, obstacles, exits, shape = 'hexagram' }) {
+// bare：石台、刻線、火盆的造型由那一區自己做（火在離中心 2.7 公尺的六個尖角、離地 0.66）；bend：地面是球，半徑多少，刻線和火光跟著往下彎
+export function buildHomeCircle({ x, y, z, R, obstacles, exits, shape = 'hexagram', bare = false, bend = 0 }) {
   const S = SHAPES[shape], N = S.points.length, L = S.lines.length;
   const pts = S.points.map((a) => [Math.cos(a) * RL, Math.sin(a) * RL]);
   const group = new THREE.Group();
@@ -284,13 +287,15 @@ export function buildHomeCircle({ x, y, z, R, obstacles, exits, shape = 'hexagra
 
   // ---------- 石頭和銅：圓形的石台面、刻線、六盞火盆 ----------
   const k = new Kit(R), b = newBucket();
-  k.cyl(RING + 0.4, RING + 0.5, 0.04, '#43414b', 0, 0.02, 0, { color2: '#4a4852' }, 48);
-  S.lines.forEach(([i, j]) => {
+  if (!bare) k.cyl(RING + 0.4, RING + 0.5, 0.04, '#43414b', 0, 0.02, 0, { color2: '#4a4852' }, 48);
+  if (!bare) S.lines.forEach(([i, j]) => {
     const [ax, az] = pts[i], [bx, bz] = pts[j];
     k.box(Math.hypot(bx - ax, bz - az), 0.008, 0.075, GROOVE, (ax + bx) / 2, 0.042, (az + bz) / 2, { ry: -Math.atan2(bz - az, bx - ax), ao: false });
   });
-  for (const r of [RING, INNER]) k.add(new THREE.RingGeometry(r - 0.04, r + 0.04, 72), GROOVE, 0, 0.047, 0, { rx: -Math.PI / 2, ao: false });
+  if (!bare) for (const r of [RING, INNER]) k.add(new THREE.RingGeometry(r - 0.04, r + 0.04, 72), GROOVE, 0, 0.047, 0, { rx: -Math.PI / 2, ao: false });
   for (const [px, pz] of pts) {
+    obstacles.push({ x: x + px, z: z + pz, hw: 0.3, hd: 0.3 });
+    if (bare) continue;
     // 六角石座、三隻銅腳、一口淺銅盆，盆裡幾塊沒燒的炭
     k.cyl(0.24, 0.3, 0.24, TSTONE, px, 0.16, pz, { color2: '#66646c' }, 6);
     for (let a = 0; a < 3; a++) {
@@ -300,12 +305,15 @@ export function buildHomeCircle({ x, y, z, R, obstacles, exits, shape = 'hexagra
     k.cyl(0.25, 0.12, 0.14, BRONZE, px, 0.61, pz, { color2: '#a08c62' }, 10);
     k.torus(0.25, 0.018, Math.PI * 2, BRONZE, px, 0.68, pz, { rx: Math.PI / 2 });
     for (let c = 0; c < 4; c++) k.rock(0.05 + R() * 0.03, c % 2 ? '#2a2220' : '#3a2a24', px + (R() - 0.5) * 0.22, 0.67, pz + (R() - 0.5) * 0.22, { ao: false });
-    obstacles.push({ x: x + px, z: z + pz, hw: 0.3, hd: 0.3 });
   }
   k.emit(b, 0, 0, 0);
   for (const o of bucketObjects(b)) group.add(o);
 
-  const ink = inkMesh(S, pts), fire = fireMesh(pts, N), pool = poolMesh(pts, N);
+  const ink = inkMesh(S, pts, bend ? 5 : 1), fire = fireMesh(pts, N), pool = poolMesh(pts, N);
+  if (bend) for (const m of [ink, fire, pool]) for (const n of ['position', 'aCenter']) {
+    const A = m.geometry.attributes[n];
+    if (A) for (let i = 0; i < A.count; i++) A.setY(i, A.getY(i) - (A.getX(i) ** 2 + A.getZ(i) ** 2) / (2 * bend) + (m === fire ? 0 : 0.03));
+  }
   group.add(ink, pool, fire);
 
   // ---------- 門：畫廊的前門，從外面看的那一面朝北 ----------
@@ -325,6 +333,7 @@ export function buildHomeCircle({ x, y, z, R, obstacles, exits, shape = 'hexagra
   const spill = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 3.4), new THREE.MeshBasicMaterial({ map: spillTexture(), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
   spill.rotation.set(-Math.PI / 2, 0, Math.PI);
   spill.position.set(0, 0.06, -1.7);
+  if (bend) spill.rotation.x -= 1.7 / bend;
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTexture(), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
   halo.position.set(0, H * 0.5, -0.15);
   halo.scale.set(2.6, 3.2, 1);

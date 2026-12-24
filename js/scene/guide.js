@@ -5,6 +5,7 @@
 // 卡片底部的「留在身邊」打開（eyeStay，記在這台裝置）就都不自己收，只有按收起黑眼才收；打瞌睡照舊。
 // 陌生人只看得到正在帶路的黑眼，隊友連跟在身邊的也看得到，走近可以跟著它。
 // 最遠帶到渡船，不帶去別區。地方的清單在各區 zone-*.js 的 guide(world)；船（鏡宮沒有船，是星門）永遠在第一個，其他的去過才列（記在這台瀏覽器的 eyeSeen）
+// 球面的區域（樂園）：平的 x、z 走幾步就不準，地方記球上的方向、路線在整顆球上找，都問 world.way（leyuan-way.js）
 //
 // 清單卡片（#eye-card）打開時（docs/介面原則.md 第五節）：
 // 1. 角色照樣能走；走動、轉鏡頭就收（main.js 的 onInput），黑眼照樣帶路
@@ -32,6 +33,8 @@ const REPATH = 0.8;     // 自己走的時候，隔幾秒照現在的位置重�
 const SCALE = 1.25;     // 比鏡子前那顆大一點，遠遠也看得到
 const OTHERS = 8;       // 別人的黑眼最多畫幾顆
 const CHASE_STEP = 0.8; // 跟著隊友的黑眼：隔幾秒照它現在的位置重找路
+const STRAY = 3;        // 球面：離找好的路這麼遠才重找
+const BALL_LEG = 14;    // 球面：跟著隊友的黑眼，一次最多走多遠
 const AVERT = 0.38;     // 視線離「眼睛到鏡頭」那條線至少多少弧度（約 22°），再近看起來就是在看玩家。越肩回頭時落在大腿附近（18° 只到腰帶）
 const DROP = 2.5;       // 太靠近鏡頭時，看的那一點最多往下移幾公尺：看角色就變成看腰、腳邊
 const DOZE = 120;       // 主人這麼久沒操作（秒），跟在身邊的黑眼打瞌睡：眼皮闔到剩一條縫、晃得慢、往下沉到肩邊
@@ -108,6 +111,7 @@ function lids(r, dt) {
 export class Guide {
   constructor({ scene, world, zone, player, camera, ui, ambience, coarse, list = [] }) {
     Object.assign(this, { scene, world, zone, player, camera, ui, ambience, coarse });
+    this.way = world.way ?? null;   // 球面的區域才有
     this.mp = null;                 // 多人連上線才有：別人的黑眼照 mp.others 送來的 e 畫出來
     this.isMate = () => false;      // (代號) => 是不是隊友：只有隊友的黑眼按得到「跟著」
     this.blocked = () => false;     // 攝影、照鏡子、看畫、上船時黑眼先收起來，回來再蹦出來（main 接）
@@ -198,6 +202,7 @@ export class Guide {
 
   prepare(d) {
     const w = this.world;
+    if (this.way) return this.way.prepare(d);
     if (d.x == null || d.z == null) return null;
     const t = w.findWalkable(d.x, d.z, d.x, d.z, d.y);
     if (!t) {
@@ -206,6 +211,11 @@ export class Guide {
     }
     const sy = t.y ?? d.y;
     return { ...d, sx: t.x, sz: t.z, sy, gy: w.groundY(t.x, t.z, sy) };
+  }
+
+  // 球面的區域坐在飛車上：黑眼先收起來，經過的地方不算去過
+  get riding() {
+    return !!this.way && !!this.world.ride?.me;
   }
 
   get isOpen() {
@@ -255,7 +265,7 @@ export class Guide {
   // 同一層一次一張：看畫、照鏡子、挑相機的卡收掉，人也離開那個畫面（坐著的不站起來）
   openCard(from) {
     const ui = this.ui, pl = this.player;
-    if (pl.focus && pl.focus.kind !== 'seat') pl.exitFocus();
+    if (pl.focus && pl.focus.kind !== 'seat' && !this.riding) pl.exitFocus();
     ui.hidePainting();
     ui.hideCams();
     ui.hideFerry();
@@ -398,6 +408,7 @@ export class Guide {
 
   // 卡片最上面那行「在哪裡」：清單裡的地方優先（店、房間比整條街準），船寫「渡船邊」，都不是就用這張地圖的地名
   hereName() {
+    if (this.riding) return '';
     const d = this.dests.find((q) => !q.ship && !q.quest && this.inside(q)), p = this.player.pos;
     if (d) return d.name;
     const name = this.world.placeAt?.(p.x, p.z)?.name;
@@ -407,6 +418,7 @@ export class Guide {
   }
 
   checkSeen() {
+    if (this.riding) return;
     let added = false;
     for (const d of this.dests) {
       if (d.ship || d.quest || this.seen.has(d.id) || !this.inside(d)) continue;
@@ -473,10 +485,48 @@ export class Guide {
     this.chase = null;
     pl.exitFocus();
     pl.pending = null;
-    pl.walkTo(d.sx, d.sz, d.sy);
-    if (!pl.path.length) return this.lost();
-    this.follow = { goal: pl.goal };
+    if (this.way) {
+      this.follow = { goal: null, t: -Infinity };
+      this.route = null;
+      this.nextLeg(performance.now() / 1000);
+      if (!this.follow) return;
+    } else {
+      pl.walkTo(d.sx, d.sz, d.sy);
+      if (!pl.path.length) return this.lost();
+      this.follow = { goal: pl.goal };
+    }
     taught('eyeFollow');
+  }
+
+  // 球面：路線找好一條就照著走，離開它 STRAY 以上才重找
+  ballRoute(now) {
+    const p = this.player.pos, off = this.route ? this.way.off(this.route, p.x, p.z) : Infinity;
+    if (!this.route || (off > STRAY && now - this.routeT > REPATH)) {
+      this.route = this.way.find(p.x, p.z, this.dest.dir);
+      this.routeT = now;
+    }
+    return this.route;
+  }
+
+  // 球面：一次給角色前面十幾公尺的路，邊走邊往後接
+  nextLeg(now) {
+    const f = this.follow, pl = this.player;
+    if (now - f.t < REPATH) return;
+    f.t = now;
+    const r = this.ballRoute(now);
+    if (!r) return this.lost();
+    const p = this.way.near(r, true), e = p[p.length - 1];
+    pl.path = p.map((v) => new THREE.Vector2(v.x, v.z));
+    pl.goal = f.goal = { x: e.x, z: e.z };
+  }
+
+  // 還在照那一趟走：角色自己被擋住重找路（player.js）會換一個一樣的目標，球面的照樣算
+  onLeg(goal) {
+    const g = this.follow.goal;
+    if (goal === g || !this.way) return goal === g;
+    if (!goal || goal.x !== g.x || goal.z !== g.z) return false;
+    this.follow.goal = goal;
+    return true;
   }
 
   // 隊友的黑眼：每隔一下照它現在在哪重找路跟過去，停在它底下旁邊一點；它不動了、自己動了、它收起來了就不跟
@@ -501,7 +551,7 @@ export class Guide {
       this.chase = null;
       return;
     }
-    const k = d > 1.2 ? 1.2 / d : 0;
+    const k = Math.max(d > 1.2 ? 1.2 / d : 0, this.way && d > BALL_LEG ? 1 - BALL_LEG / d : 0);
     const t = this.world.findWalkable(ex + dx * k, ez + dz * k, pl.pos.x, pl.pos.z, r.pos.y - HOVER);
     if (!t) {
       this.chase = null;
@@ -529,7 +579,7 @@ export class Guide {
     this.mode = 'look';
     this.lookT = 0;
     this.done = !this.stay;
-    this.lookAt = d.look ? new THREE.Vector3(d.look.x, d.look.y, d.look.z) : null;
+    this.lookAt = this.way ? d.look : d.look ? new THREE.Vector3(d.look.x, d.look.y, d.look.z) : null;   // 球面的每幀都在換，拿同一個
     this.me.blinkT = 0.55;
     this.dest = null;
     this.follow = null;
@@ -546,15 +596,17 @@ export class Guide {
     const now = performance.now() / 1000, pl = this.player;
     this.time += dt;
     this.flying = false;
+    if (this.way) for (const d of this.dests) this.way.fresh(d);
     if ((this.seenT -= dt) <= 0) {
       this.seenT = 0.5;
       this.checkSeen();
     }
     if (this.chase) this.updateChase(now);
-    if (this.follow && pl.goal !== this.follow.goal) this.follow = null;
+    if (this.follow && !this.onLeg(pl.goal)) this.follow = null;
+    if (this.follow && this.way) this.nextLeg(now);
     // 帶到了正看著的時候被收起來（上船、攝影），就不用再蹦回來看完；跟在身邊太久沒人理也收回去（留在身邊的不收）
     if (this.on && ((this.done && this.blocked()) || (!this.stay && this.mode === 'idle' && !this.chase && this.quiet() > NAP))) this.turnOff();
-    const me = this.me, want = this.on && this.ready && !this.blocked();
+    const me = this.me, want = this.on && this.ready && !this.blocked() && !this.riding;
     if (want && (me.state === 'gone' || me.state === 'leave')) this.appear();
     else if (!want && (me.state === 'pop' || me.state === 'here')) {
       me.state = 'leave';
@@ -624,7 +676,15 @@ export class Guide {
       return false;
     }
     let pts, ys;
-    if (this.follow && pl.path.length) {
+    if (this.way) {
+      const r = this.ballRoute(now);
+      if (!r) {
+        this.lost();
+        return false;
+      }
+      pts = [{ x: px, z: pz }, ...this.way.near(r)];
+      ys = this.heights(pts, pl.pos.y);
+    } else if (this.follow && pl.path.length) {
       pts = [{ x: px, z: pz }, ...pl.path.map((v) => ({ x: v.x, z: v.y }))];
       ys = this.heights(pts, pl.pos.y);
     } else {
@@ -736,7 +796,7 @@ export class Guide {
   // 別人的黑眼：照送來的位置平滑跟上；飛得快時看前面，慢下來就看它的主人（像在等）。跟自己的一樣不看鏡頭（avert）。
   // 陌生人的只在帶路時畫：只是跟在身邊的（常常是忘了收），不會一直出現在你的照片裡；隊友的一直畫
   updateOthers(dt) {
-    const mp = this.mp, live = new Set();
+    const mp = this.mp, live = new Set(), net = this.world?.net;
     if (mp) for (const [id, o] of mp.others) {
       const e = o.target?.e;
       if (!e || !o.ch.group.visible || (e[3] !== 1 && !this.isMate(id))) continue;
@@ -759,6 +819,7 @@ export class Guide {
         r.state = 'leave';
         r.t = 0;
       }
+      if (net) for (const p of [r.pos, r.last, r.gaze]) net.carry(p);   // 球面的區域：跟著球轉（globe-net.js）
       if (live.has(id)) {
         const k = 1 - Math.exp(-dt * 5);
         r.pos.x += (r.e[0] - r.pos.x) * k;
@@ -769,7 +830,7 @@ export class Guide {
       const speed = _v.length() / Math.max(dt, 1e-4);
       r.last.copy(r.pos);
       if (speed > 0.4) _g.copy(r.pos).addScaledVector(_v.normalize(), 3);
-      else if (r.o) _g.set(r.o.pos.x, r.o.pos.y + (r.o.ch.dims?.faceY ?? 1.2), r.o.pos.z);
+      else if (r.o) mp.over(r.o, r.o.ch.dims?.faceY ?? 1.2, _g);
       else _g.copy(r.gaze);
       r.gaze.lerp(_g, 1 - Math.exp(-dt / 0.3));
       const { s, open } = lids(r, dt);

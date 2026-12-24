@@ -582,7 +582,7 @@ body.desk #ferry .cams-foot { margin-top: 14px; }
 #eye-here:empty { display: none; }
 #eye-list {
   flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 6px;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: max-content; align-content: start; gap: 6px;   /* max-content：清單要捲的時候一格不會被壓扁，兩行字的上下緣才不會切掉 */
   margin: -3px; padding: 3px;   /* 方向鍵選到的那格外框不被捲動的邊切掉 */
 }
 .eye-go {

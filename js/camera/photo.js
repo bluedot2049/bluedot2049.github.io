@@ -162,6 +162,7 @@ export class PhotoMode {
     this.lampAt = 0;                        // 閃過之後充好電的時間（performance.now）
     this.active = false;
     this.pos = new THREE.Vector3();
+    this.rig = null;                        // 架在車上時：畫面上的位置 → this.pos 那一套座標（approach）
     this.vel = new THREE.Vector3();
     this.yaw = 0; this.pitch = 0;          // 實際的方向，平滑追著 aim
     this.aimYaw = 0; this.aimPitch = 0;
@@ -1338,10 +1339,11 @@ export class PhotoMode {
   approach(x, y) {
     const h = this.pickAt((x / window.innerWidth) * 2 - 1, 1 - (y / window.innerHeight) * 2);
     if (!h) return;
-    const dir = h.point.clone().sub(this.camera.position).normalize();
+    // rig：鏡頭架在會動的東西上（樂園的車，planet-ride.js），點到的位置換回這裡的座標
+    const at = this.rig ? h.point.clone().applyMatrix4(this.rig) : h.point, dir = at.clone().sub(this.rig ? this.pos : this.camera.position).normalize();
     const v = THREE.MathUtils.degToRad(Math.min(this.fov, FISH) / 2);
     const d = THREE.MathUtils.clamp(0.5 / Math.tan(v), 0.3, 3);
-    this.fly = h.point.clone().addScaledVector(dir, -d);
+    this.fly = at.clone().addScaledVector(dir, -d);
     this.setHeight(this.fly.y - this.world.camFloor(this.fly.x, this.fly.z));
     this.dolly = 0;
     const yaw = Math.atan2(-dir.x, -dir.z);

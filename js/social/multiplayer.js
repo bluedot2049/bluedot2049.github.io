@@ -239,6 +239,7 @@ export class Multiplayer {
     this.eye = null;                // () => 自己的黑眼 [x, y, z, 帶路中 1／沒有 0, 去哪] 或 null（main 接 scene/guide.js）
     this.tmp = new THREE.Vector3();
     this.tmp2 = new THREE.Vector3();
+    this.face = {};
   }
 
   async connect() {
@@ -375,8 +376,10 @@ export class Multiplayer {
     if (L?.lamp) st.u = [r10(L.lamp.pos.x), r10(L.lamp.pos.y), r10(L.lamp.pos.z), r10(L.lamp.aim.x), r10(L.lamp.aim.y), r10(L.lamp.aim.z)];
     const E = this.eye?.();
     if (E) st.e = E;
+    // 球面的區域（樂園）：x、z 每個人不一樣，改送球上的方向 n（zones/leyuan/globe-net.js）
+    p.world.net?.pack(st, p.pos);
     const l = this.last;
-    const changed = !l || Math.abs(st.x - l.x) > 0.02 || Math.abs(st.z - l.z) > 0.02 || Math.abs(wrapAngle(st.h - l.h)) > 0.05 || st.r !== l.r || st.s !== l.s || st.f !== l.f || st.a !== l.a || st.q !== l.q || st.w !== l.w || st.l !== l.l || st.v !== l.v
+    const changed = !l || String(st.n) !== String(l.n) || Math.abs(st.x - l.x) > 0.02 || Math.abs(st.z - l.z) > 0.02 || Math.abs(wrapAngle(st.h - l.h)) > 0.05 || st.r !== l.r || st.s !== l.s || st.f !== l.f || st.a !== l.a || st.q !== l.q || st.w !== l.w || st.l !== l.l || st.v !== l.v
       || st.g !== l.g || st.k !== l.k || st.b !== l.b || st.y !== l.y || String(st.c) !== String(l.c) || st.d !== l.d || st.m !== l.m || String(st.u) !== String(l.u) || String(st.e) !== String(l.e);
     if (now - this.lastSent < (changed ? SEND_MOVING : SEND_IDLE)) return;
     this.channel.send({ type: 'broadcast', event: 'pos', payload: { id: this.id, ...st } });
@@ -387,7 +390,9 @@ export class Multiplayer {
   onPos(m) {
     // 頻道是公開的，任何人都能亂送，所以內容和身分都要先過濾
     if (!m || !isId(m.id) || m.id === this.id) return;
-    if (!isNum(m.x, COORD_LIMIT) || !isNum(m.z, COORD_LIMIT) || !isNum(m.h, 100) || !isNum(m.r, 100)) return;
+    const net = this.player.world.net;
+    if (net ? !net.ok(m) : !isNum(m.x, COORD_LIMIT) || !isNum(m.z, COORD_LIMIT) || !isNum(m.h, 100)) return;
+    if (!isNum(m.r, 100)) return;
     // 舊版網頁不會送這兩項，當作沒坐、空手
     const seats = this.player.world.outdoor?.seats || [];
     m.s = Number.isInteger(m.s) && m.s >= -3 && m.s <= seats.length ? m.s : 0;   // -2 躺、-3 坐邊上（player.sitCode）
@@ -411,6 +416,7 @@ export class Multiplayer {
     const e = m.e;
     m.e = Array.isArray(e) && e.length === 5 && isNum(e[0], COORD_LIMIT) && isNum(e[1], COORD_LIMIT) && isNum(e[2], COORD_LIMIT) && (e[3] === 0 || e[3] === 1)
       && typeof e[4] === 'string' && /^[a-z0-9]{0,16}$/.test(e[4]) ? e : null;
+    net?.open(m);
     let o = this.others.get(m.id);
     if (!o) {
       if (this.others.size >= MAX_TRACKED) return;
@@ -422,7 +428,7 @@ export class Multiplayer {
       ch.onStep = this.events.onStep;
       ch.onEmote = this.events.onEmote;
       this.scene.add(ch.group);
-      o = { id: m.id, ch, pos: new THREE.Vector3(m.x, 0, m.z), heading: m.h, speed: 0, verified: this.present.has(m.id), born: performance.now(), lens: null };
+      o = { id: m.id, ch, pos: net ? m.at.clone() : new THREE.Vector3(m.x, 0, m.z), heading: m.h, speed: 0, verified: this.present.has(m.id), born: performance.now(), lens: null };
       this.others.set(m.id, o);
     }
     o.target = m;
@@ -687,6 +693,12 @@ export class Multiplayer {
     return out;
   }
 
+  // 某人腳底往上 h 公尺在哪（頭上的記號、臉）。球面的區域裡站得遠的人是斜的，坐在飛車上的照座位
+  over(o, h, out) {
+    const g = o.ch.group;
+    return this.player.world.net ? out.set(0, h, 0).applyQuaternion(g.quaternion).add(g.position) : out.set(o.pos.x, o.pos.y + h, o.pos.z);
+  }
+
   // 某人的鏡頭（正在拍的話）或臉在哪；是自己就是自己的鏡頭或臉。
   // from 看的是他自己的鏡頭卻沒送鏡頭（照相館大家對著同一台），回 null 照送來的角度
   lookPoint(id, from) {
@@ -697,7 +709,7 @@ export class Multiplayer {
     }
     const o = this.others.get(id);
     if (!o || !o.ch.group.visible || (o === from && !o.lens)) return null;
-    return o.lens ? v.copy(o.lens.pos) : v.set(o.pos.x, o.pos.y + (o.ch.dims?.faceY ?? 1.2), o.pos.z);
+    return o.lens ? v.copy(o.lens.pos) : this.over(o, o.ch.dims?.faceY ?? 1.2, v);
   }
 
   // 鏡頭位置平滑跟上。畫廊的眼睛畫出來，對著自己時瞳孔收一下；手上的相機對著自己時，鏡片朝自己這邊閃一點光
@@ -816,8 +828,9 @@ export class Multiplayer {
   // 回傳畫面上是否還有東西在動，主迴圈用來決定要不要降幀
   update(dt, now) {
     if (this.active) this.send(now);
-    const me = this.player;
+    const me = this.player, net = me.world.net;
     let moving = this.fx.length > 0;
+    net?.step();
 
     const near = [];
     for (const [id, o] of this.others) {
@@ -827,10 +840,12 @@ export class Multiplayer {
         else if (now - o.born > UNVERIFIED_TTL) { this.remove(id); continue; }
       }
       const t = o.target;
-      if (Math.abs(t.r - me.room) <= 1 && (!this.only || this.only.has(id))) near.push([Math.hypot(t.x - me.pos.x, t.z - me.pos.z), o]);
+      if (net) net.follow(o);   // 球轉了：要去的地方重算，滑到一半的位置跟著轉
+      if (Math.abs(t.r - me.room) <= 1 && (!this.only || this.only.has(id)) && (!net || net.sees(o, me.camera.position))) near.push([Math.hypot(t.x - me.pos.x, t.z - me.pos.z), o]);
       else {
         o.ch.group.visible = false;
         this.hideLens(o);
+        if (net) o.pos.copy(t.at);
       }
     }
     near.sort((a, b) => a[0] - b[0]);
@@ -840,15 +855,17 @@ export class Multiplayer {
       g.visible = i < MAX_SHOWN;
       const t = o.target;
       // 離太遠（對方瞬移）就直接跳過去，否則平滑跟上
-      if (!g.visible || Math.hypot(t.x - o.pos.x, t.z - o.pos.z) > 4) o.pos.set(t.x, 0, t.z);
+      const to = net ? t.at : t;
+      if (!g.visible || Math.hypot(to.x - o.pos.x, to.z - o.pos.z) > 4) o.pos.set(to.x, net ? to.y : 0, to.z);
       if (!g.visible) return this.hideLens(o);
       const ox = o.pos.x, oz = o.pos.z, k = 1 - Math.exp(-dt * 6);
-      o.pos.x += (t.x - o.pos.x) * k;
-      o.pos.z += (t.z - o.pos.z) * k;
+      o.pos.x += (to.x - o.pos.x) * k;
+      o.pos.z += (to.z - o.pos.z) * k;
+      if (net) o.pos.y += (to.y - o.pos.y) * k;
       o.speed = Math.hypot(o.pos.x - ox, o.pos.z - oz) / Math.max(dt, 1e-4);
       o.heading += wrapAngle(t.h - o.heading) * Math.min(1, dt * 8);
       const world = this.player.world, seat = t.s > 0 ? world.outdoor.seats[t.s - 1] : null;
-      o.pos.y = world.groundY(o.pos.x, o.pos.z, t.y ?? o.pos.y);
+      if (net) { net.settle(o.pos); net.pose(g, o); } else o.pos.y = world.groundY(o.pos.x, o.pos.z, t.y ?? o.pos.y);
       o.ch.sitting = t.s !== 0;
       if (t.s) o.ch.lift = seat ? seat.lift : t.s === -3 ? 0.3 : 0.02;   // -3 坐在邊上垂腳（player.sitCode）
       o.ch.lying = t.s === -2;
@@ -870,19 +887,23 @@ export class Multiplayer {
       // 頭看哪：送了 g 就照自己畫面上那個人（或他的鏡頭）的位置算，眼神才對得上；
       // 找不到人、或那一點在這邊畫面上已經跑到他背後（位置還沒跟上），用送來的角度
       const at = t.g && this.lookPoint(t.g, o);
-      const yaw = at ? wrapAngle(Math.atan2(at.x - o.pos.x, at.z - o.pos.z) - o.heading) : 0;
+      const face = at && net ? net.facing(g, o.ch.dims?.faceY ?? 1.2, at, this.face) : null;
+      const yaw = face ? face.yaw : at ? wrapAngle(Math.atan2(at.x - o.pos.x, at.z - o.pos.z) - o.heading) : 0;
       if (at && Math.abs(yaw) < 1.6) {
         const hy = o.pos.y + (o.ch.dims?.faceY ?? 1.2);
         o.ch.gaze = clamp(yaw, -1.2, 1.2);
-        o.ch.gazeP = clamp(Math.atan2(at.y - hy, Math.hypot(at.x - o.pos.x, at.z - o.pos.z)) * 0.8, -0.4, 0.55);
+        o.ch.gazeP = clamp((face ? face.rise : Math.atan2(at.y - hy, Math.hypot(at.x - o.pos.x, at.z - o.pos.z))) * 0.8, -0.4, 0.55);
       } else {
         o.ch.gaze = t.l || 0;
         o.ch.gazeP = t.v || 0;
       }
-      g.position.copy(o.pos);
-      g.rotation.y = o.heading;
+      if (!net) {
+        g.position.copy(o.pos);
+        g.rotation.y = o.heading;
+      }
       o.ch.asleep = !!t.w;   // 掛機的人眼睛閉著
       o.ch.update(dt, t.s ? 0 : o.speed);
+      if (net) net.upright(g, o);
       if (o.speed > 0.05 || o.ch.busy) moving = true;
       // 掛機：頭上冒 ZZZ。換成燈籠或換了樣子，角色會重做，Z 跟著搬過去
       if (t.w) {

@@ -4,6 +4,7 @@
 // 先有 45 秒的前兆：那裡升起一道光柱、那個方向傳來鈴聲、人和動物的頭轉過去、地上一個一個浮出印泥蹄印；接著現身約 8 秒：吃草、回頭看一眼、跳起來散成光。
 // 時間軸大家共用，跑近了也不會提早走；回頭看誰各自的畫面各自算，跑到身邊的人牠不看。拍到的照片快門當下評分（beast-judge.js），拿去星台的報社登報。
 // 出現的地方：zone-*.js 匯出 beast = { spots: [{ x, z, place, room }] }（room 是畫廊的第幾間，那間藏起來時牠也藏）；沒寫的區域從 spawn 附近找空地自己挑。
+// 地面不是平的（樂園的球）：world.beastLand 給出現點和一塊釘在地上的座標（leyuan-beast.js），牠和光都放在那塊地裡，下面的 base、x、z、鏡頭在哪都是那塊地自己的座標；其他區那塊地就是世界本身
 // ?beast=秒數 測試用，幾秒後現身；?beast=0 不排（無頭測試、空拍用）。?debug 時 window.__beast
 import * as THREE from 'three';
 import { buildBeast, BODY_Y, HORN_TIPS, PRINTS } from './beast-models.js';
@@ -22,6 +23,7 @@ const LEAP = 6.85;              // 現身後第幾秒起跳
 // 聲音：前兆六聲鈴（越接近現身越高一點），現身、起跳各一聲
 const CUES = [...[0, 7.5, 15, 22.5, 30, 37.5].map((b, i) => [b, 'omen', 1 + i * 0.025]), [OMEN, 'beast', 1], [OMEN + LEAP, 'leap', 1]];
 
+const ORIGIN = { x: 0, z: 0 };
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
 const smooth = (x) => { const t = clamp01(x); return t * t * (3 - 2 * t); };
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -121,16 +123,18 @@ export class Beast {
     Object.assign(this, { scene, world, zone, where, ambience });
     this.seed = seedOf(zone);
     // 寫好的點照用，不在這裡篩：每台裝置的清單要一模一樣，抽到第幾個才是同一個地方（太擠的 ?debug 時提醒）
-    const list = spots?.length ? spots : autoSpots(world);
-    if (spots?.length && params?.has('debug')) for (const s of spots) if (!roomy(world, s.x, s.z, 0.7)) console.warn('白獸的出現點太擠：', s);
+    const land = (this.land = world.beastLand ?? null), list = land ? land.spots : spots?.length ? spots : autoSpots(world);
+    if (params?.has('debug')) for (const s of land ? list : spots ?? []) if (!(land ? roomy(land.at(s), 0, 0, 0.7) : roomy(world, s.x, s.z, 0.7))) console.warn('白獸的出現點太擠：', s);
     // 地名跟區域同名（汀）就不重複寫
     this.spots = list.map((s) => ({ ...s, place: s.place ?? world.placeAt?.(s.x, s.z)?.name ?? '' })).map((s) => (s.place === where ? { ...s, place: '' } : s));
     const B = buildBeast();
     Object.assign(this, B);
     for (const o of [B.root, B.pool, B.motes, B.pillar, B.prints]) {
       o.visible = false;
-      scene.add(o);
+      (land?.node ?? scene).add(o);
     }
+    // 身上的光和缺口照牠自己的上下算：那塊地會跟著球轉，畫的那一刻才拿得到這一幀的
+    if (land) for (const m of [...B.parts.body, ...B.parts.head]) m.onBeforeRender = () => { this.U.home.value.copy(land.node.matrixWorld).invert(); this.U.up.value.setFromMatrixColumn(land.node.matrixWorld, 1); };
     B.rig.body.add(B.halo);
     B.halo.position.set(0, 0.2, 0.12);
     this.ev = null;
@@ -141,6 +145,8 @@ export class Beast {
     this.sight = null;              // 別人的頭看的那一點
     this.wait = 0;
     this.base = new THREE.Vector3();
+    this.eye = new THREE.Vector3();   // 鏡頭在那塊地的哪裡
+    this.from = new THREE.Vector3();  // 聲音從哪來（世界）
     this.v = new THREE.Vector3();
     this.center = new THREE.Vector3();
     this.lookYaw = 0;
@@ -171,7 +177,8 @@ export class Beast {
   summon(sec = 5, i = null, at = null) {
     if (!this.spots.length) return '這一區沒有地方站';
     const p = at ?? this.me;
-    const spot = this.spots[i ?? (p ? this.spots.reduce((b, s, k) => (Math.hypot(s.x - p.x, s.z - p.z) < Math.hypot(this.spots[b].x - p.x, this.spots[b].z - p.z) ? k : b), 0) : 0)];
+    const far = this.spots.map((s) => { const q = this.land?.flat(s) ?? s; return p ? Math.hypot(q.x - p.x, q.z - p.z) : 0; });
+    const spot = this.spots[i ?? far.indexOf(Math.min(...far))];
     this.end();
     this.forced = { slot: -1, start: serverNow() + sec * 1000 - OMEN * 1000, spot };
     return spot;
@@ -184,17 +191,18 @@ export class Beast {
   }
 
   begin(e) {
-    const w = this.world;
     e.spot ??= this.spots[Math.floor(hash(this.seed, e.slot, 3) * this.spots.length)];
-    e.heading = facing(w, e.spot, hash(this.seed, e.slot, 4));
+    const w = (this.ground = this.land?.at(e.spot) ?? this.world), { x, z } = this.land ? ORIGIN : e.spot;
+    Object.assign(e, { x, z });
+    e.heading = facing(w, e, hash(this.seed, e.slot, 4));
     e.side = hash(this.seed, e.slot, 5) < 0.5 ? -1 : 1;   // 跑到身邊的人，牠改看這一邊
     this.ev = e;
     this.lookYaw = 0;
-    this.base.set(e.spot.x, w.groundY(e.spot.x, e.spot.z), e.spot.z);
+    this.base.set(x, w.groundY(x, z), z);
     this.root.position.copy(this.base);
     this.root.rotation.y = e.heading;
     // 室內的光柱只到天花板那麼高
-    const H = e.spot.room != null ? 3.2 : 34;
+    const H = e.spot.tall ?? (e.spot.room != null ? 3.2 : 34);
     this.pillar.position.copy(this.base);
     this.pillar.scale.set(2.6, H, 1);
     this.pillar.material.uniforms.uH.value = H;
@@ -210,24 +218,27 @@ export class Beast {
     this.sight = null;
     this.show = this.look = this.air = 0;
     this.U.show.value = 0;
+    if (this.land) this.land.live = null;
     for (const o of [this.root, this.pool, this.motes, this.pillar, this.prints]) o.visible = false;
   }
 
   // 蹄印：從牠背後一路走過來，前兆最後二十秒一個一個浮出來；最後兩個是牠站的地方
   setPrints(e) {
-    const g = this.prints.geometry, pos = g.attributes.position, at = g.attributes.aT, w = this.world;
+    const g = this.prints.geometry, pos = g.attributes.position, at = g.attributes.aT, w = this.ground;
     const fx = Math.sin(e.heading), fz = Math.cos(e.heading), rx = Math.cos(e.heading), rz = -Math.sin(e.heading);
     const n = PRINTS - 2;
     for (let i = 0; i < PRINTS; i++) {
       const trail = i < n;
       const back = trail ? 0.55 * (n - i) + 0.4 : i === n ? -0.33 : 0.33;
       const side = trail ? (i % 2 ? 0.1 : -0.1) : i === n ? -0.1 : 0.1;
-      const x = e.spot.x - fx * back + rx * side, z = e.spot.z - fz * back + rz * side;
+      const x = e.x - fx * back + rx * side, z = e.z - fz * back + rz * side;
       const ok = w.walkable(x, z), y = w.groundY(x, z) + 0.012;
       const t = !ok ? 1e6 : trail ? OMEN - 19 + i * 1.5 : OMEN + 0.2;
       for (let k = 0; k < 4; k++) {
         const u = k === 1 || k === 2 ? 0.5 : -0.5, v = k >= 2 ? 0.5 : -0.5;
-        pos.setXYZ(i * 4 + k, x + rx * u * 0.2 + fx * v * 0.26, y, z + rz * u * 0.2 + fz * v * 0.26);
+        const p = this.v.set(x + rx * u * 0.2 + fx * v * 0.26, y, z + rz * u * 0.2 + fz * v * 0.26);
+        w.point?.(p.x, p.z, 0.012, p);
+        pos.setXYZ(i * 4 + k, p.x, p.y, p.z);
         at.setX(i * 4 + k, t);
       }
     }
@@ -256,26 +267,32 @@ export class Beast {
   }
 
   play(t, dt, cam, me) {
-    const e = this.ev, a = t - OMEN, w = this.world;
+    const e = this.ev, a = t - OMEN, w = this.world, land = this.land, eye = this.eye.copy(cam.position);
+    if (land) {
+      land.node.worldToLocal(eye);
+      if (me) me = land.node.worldToLocal(this.v.copy(me));
+      land.live = { e, spot: e.spot, t };
+    }
     const shown = e.spot.room == null || !!w.rooms?.[e.spot.room]?.group.visible;
     // 光柱：前兆時慢慢亮起來，現身那一下收進牠身上
     const pa = smooth(t / 4) * (1 - smooth((a + 0.3) / 0.9));
     this.pillar.visible = shown && pa > 0.002;
     this.pillar.material.uniforms.uAmt.value = pa * (0.85 + 0.15 * Math.sin(t * 1.7));
-    this.pillar.rotation.y = Math.atan2(cam.position.x - this.base.x, cam.position.z - this.base.z);
+    this.pillar.rotation.y = Math.atan2(eye.x - this.base.x, eye.z - this.base.z);
     // 身子：凝出來、待著、跳起來散掉
     const show = a < 0 || a >= STAY ? 0 : smooth(a / 0.9) * (1 - smooth((a - 7.25) / 0.6));
     this.show = this.U.show.value = show;
     this.root.visible = shown && show > 0.002;
-    if (a >= 0 && a < STAY) this.animate(a, cam, me);
+    if (a >= 0 && a < STAY) this.animate(a, eye, me);
     else { this.look = this.air = 0; }
     this.U.root.value.copy(this.root.position);
-    const d = cam.position.distanceTo(this.root.position);
+    const d = eye.distanceTo(this.root.position);
     this.halo.material.opacity = 0.7 * show * (1 - 0.6 * smooth((d - 20) / 60));
     // 腳下的光：前兆時淡淡的一圈，現身時亮，跳起來時暗下去
     const rp = this.root.position;
     this.pool.visible = shown && (show > 0.002 || pa > 0.002);
-    this.pool.position.set(rp.x, w.groundY(rp.x, rp.z) + 0.03, rp.z);
+    if (land) land.lay(this.pool, rp.x, rp.z, 0.03);
+    else this.pool.position.set(rp.x, w.groundY(rp.x, rp.z) + 0.03, rp.z);
     this.pool.material.opacity = 0.75 * show * (1 - 0.6 * this.air) + 0.22 * pa;
     // 光點：前兆時在光柱裡往上飄，現身時繞著身子，散掉時往外炸開
     const mu = this.motes.material.uniforms, burst = smooth((a - 7.2) / 0.2) * (1 - smooth((a - 7.6) / 1.6));
@@ -293,7 +310,11 @@ export class Beast {
     if (a < STAY) {
       this.sight ??= new THREE.Vector3();
       if (show > 0.3) this.rig.head.getWorldPosition(this.sight);
-      else this.sight.set(this.base.x, this.base.y + 1.4, this.base.z);
+      else {
+        this.sight.set(this.base.x, this.base.y + 1.4, this.base.z);
+        land?.node.localToWorld(this.sight);
+      }
+      land?.horizon(this.sight);
     } else this.sight = null;
     this.cues(t);
   }
@@ -303,7 +324,7 @@ export class Beast {
     while (this.cue < CUES.length && CUES[this.cue][0] <= t) {
       const [ct, kind, pitch] = CUES[this.cue++];
       if (t - ct > 1.5) continue;
-      const am = this.ambience, ear = am.ear ?? this.base, b = this.base;
+      const am = this.ambience, b = this.land?.heard(this.ev.spot, this.from) ?? this.base, ear = am.ear ?? b;
       const dx = b.x - ear.x, dz = b.z - ear.z, d = Math.hypot(dx, b.y - ear.y, dz);
       const vol = kind === 'omen' ? 0.5 * Math.max(0.16, 1 - d / 150) : 0.55 * Math.max(0.1, 1 - d / 60);
       am.voice(kind, vol, am.panOf(dx, dz, d), pitch);
@@ -314,7 +335,7 @@ export class Beast {
   }
 
   // 現身這 8 秒的動作：凝出來時抬著頭，低頭吃草，抬頭回頭看一眼（大約一秒），再看前面，蹲一下跳起來
-  animate(a, cam, me) {
+  animate(a, eye, me) {
     const r = this.rig, e = this.ev, root = this.root;
     const g = smooth((a - 0.9) / 0.6) * (1 - smooth((a - 3.3) / 0.45));
     const L = smooth((a - 3.6) / 0.4) * (1 - smooth((a - 5.0) / 0.4));
@@ -322,12 +343,12 @@ export class Beast {
     const p = clamp01((a - LEAP) / 0.95), air = p > 0 && p < 1 ? Math.sin(Math.PI * p) : 0;
     // 回頭：看這台的鏡頭；鏡頭或自己離牠太近、或在正後方，就看另一邊
     if (L > 0) {
-      const dx = cam.position.x - this.base.x, dz = cam.position.z - this.base.z, dh = Math.hypot(dx, dz);
+      const dx = eye.x - this.base.x, dz = eye.z - this.base.z, dh = Math.hypot(dx, dz);
       const close = Math.min(dh, me ? Math.hypot(me.x - this.base.x, me.z - this.base.z) : Infinity) < NEAR;
       let yaw = wrap(Math.atan2(dx, dz) - e.heading);
       const away = close || Math.abs(yaw) > 2.5;
       if (away) yaw = e.side * 1.1;
-      const pitch = away ? 0 : Math.max(-0.5, Math.min(0.6, Math.atan2(cam.position.y - (this.base.y + 1.7), Math.max(dh, 0.5))));
+      const pitch = away ? 0 : Math.max(-0.5, Math.min(0.6, Math.atan2(eye.y - (this.base.y + 1.7), Math.max(dh, 0.5))));
       this.lookYaw += (yaw - this.lookYaw) * Math.min(1, 0.25 + L);
       this.lookPitch = pitch;
       this.look = away ? 0 : L;

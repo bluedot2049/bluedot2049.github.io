@@ -182,8 +182,8 @@ export class Cues {
 
   // 別人的口令浮在哪：他的相機（畫廊的眼睛）上方；手上的相機貼著臉，至少要高過頭頂一點才不會被帽子擋住
   anchor(o, out) {
-    const L = o.lens, top = o.pos.y + (o.ch.dims?.topY ?? 1.6);
-    if (!L) return out.set(o.pos.x, top + 0.22, o.pos.z);
+    const L = o.lens, tall = o.ch.dims?.topY ?? 1.6, top = o.pos.y + tall;
+    if (!L) return this.mp.over(o, tall + 0.22, out);
     out.copy(L.pos);
     out.y = L.kind ? L.pos.y + 0.24 : Math.max(L.pos.y + 0.3, top + 0.14);
     return out;

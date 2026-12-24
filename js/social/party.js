@@ -57,6 +57,7 @@ const CALL_VOL = 0.16;
 const CALL_MIN = 0.05, HAIL_FAR = 60;
 const CALL_AWAY_VOL = 0.1;   // 別區隔著海的哨音
 const CHASE_NEAR = 2.2;      // 點了隊友走過去，走到這麼近就停
+const CHASE_LEG = 15;        // 球面的區域一次找多遠的路
 const CHASE_STEP = 1000;     // 隊友還在走的話，多久重新找一次路
 const LOG_MAX = 6;           // 打字框上面留幾句剛剛說的話
 const STORE = 'party';
@@ -375,12 +376,17 @@ export class Party {
   // 頻道還沒接上就不報，接上時馬上報一次
   beat() {
     if (!this.live) return;
-    const p = this.player.pos, s = this.state;
+    const s = this.state;
     this.lastBeat = performance.now();
     this.send('hi', {
-      s: this.mp.id, j: s.j, zn: this.zone, x: +p.x.toFixed(2), z: +p.z.toFixed(2), w: this.away ? 1 : 0,
+      s: this.mp.id, j: s.j, zn: this.zone, ...this.spotOf(this.player.pos), w: this.away ? 1 : 0,
       a: this.asking ? 1 : 0, n: s.guest && !s.met ? 1 : 0, ...(this.going && { go: this.going }), ...(this.pk && { pk: this.pk }), ...(this.show && { sh: this.show.key() }),
     });
+  }
+
+  // 報出去的位置。球面的區域（樂園）平的 x、z 每個人不一樣，換成球上的座標（world.net，zones/leyuan/globe-net.js），多一個 y
+  spotOf(p) {
+    return this.world.net?.give(p.x, p.z) ?? { x: +p.x.toFixed(2), z: +p.z.toFixed(2) };
   }
 
   // 渡海、走歸門，換頁前跟隊伍說要去哪：換頁要一點時間，隊友那邊等久一點，名牌寫「往哪裡」，
@@ -471,7 +477,7 @@ export class Party {
   // 同一區的隊友站在哪：畫面上有他就照他的角色，沒有就照報來的座標
   posOf(o) {
     const other = o.s && this.mp.others.get(o.s);
-    return other ? { x: other.target.x, z: other.target.z } : { x: o.x, z: o.z };
+    return other ? { x: other.target.x, z: other.target.z } : this.world.net?.take(o) ?? { x: o.x, z: o.z };
   }
 
   // 隊伍卡上寫的：別張地圖寫地圖名，同一張地圖寫地名
@@ -535,7 +541,7 @@ export class Party {
     if (go && go !== o.go) o.goAt = performance.now();   // 什麼時候出發的：渡船卡翻到最近出發的那個人去的地方
     const pk = Number.isInteger(p.pk) && p.pk > 0 && p.pk < 2 ** 31 ? p.pk : 0;
     const sh = typeof p.sh === 'string' && SHOW_RE.test(p.sh) ? p.sh : null;
-    Object.assign(o, { s: p.s, j: p.j, zn: p.zn, go, x: p.x, z: p.z, w: p.w === 1 ? 1 : 0, pk, sh, seen: performance.now() });
+    Object.assign(o, { s: p.s, j: p.j, zn: p.zn, go, x: p.x, y: isNum(p.y, 500) ? p.y : 0, z: p.z, w: p.w === 1 ? 1 : 0, pk, sh, seen: performance.now() });
     // 同一區、隊友在另一場（兩個人差不多同時進場）：交給 main 照 show.adopt 決定換不換過去
     if (sh && this.show && p.zn === this.zone && !go && sh !== this.show.key()) this.onShow?.(sh);
     // 對方還沒聽到任何隊友：多半是剛答應、剛渡海，頻道還沒接好，漏掉了這邊上一次的回報。馬上再報一次，不讓他等五秒
@@ -643,7 +649,7 @@ export class Party {
     const color = this.colorOf(o.m);
     if (p.zn !== this.zone) return this.hail(null, color, true);
     const other = o.s && this.mp.others.get(o.s);
-    const at = other?.ch.group.visible ? other.pos : isNum(p.x, 500) && isNum(p.z, 500) ? { x: p.x, z: p.z } : this.posOf(o);
+    const at = other?.ch.group.visible ? other.pos : isNum(p.x, 500) && isNum(p.z, 500) ? this.world.net?.take(p) ?? { x: p.x, z: p.z } : this.posOf(o);
     this.hail(at, color, false);
     if (o.s) this.onHeard?.(o.s);   // 轉頭看他
   }
@@ -653,8 +659,7 @@ export class Party {
     const now = performance.now();
     if (!this.together || now - this.lastCall < CALL_GAP) return;
     this.lastCall = now;
-    const p = this.player.pos;
-    this.send('call', { zn: this.zone, x: +p.x.toFixed(2), z: +p.z.toFixed(2) });
+    this.send('call', { zn: this.zone, ...this.spotOf(this.player.pos) });
     this.hail(null, this.colorOf(this.state.me), false);
   }
 
@@ -692,7 +697,8 @@ export class Party {
   follow(m, isMark) {
     if (isMark) {
       const k = this.marks.get(m);
-      if (k) this.player.walkToward(k.x, k.z);
+      if (k && this.world.net) this.chase = { m, mark: true, goal: null, t: -Infinity, tx: 0, tz: 0 };   // 球面：路遠的要一段一段找
+      else if (k) this.player.walkToward(k.x, k.z);
       return;
     }
     const o = this.mates.get(m);
@@ -708,21 +714,23 @@ export class Party {
   updateChase(now) {
     const c = this.chase, pl = this.player;
     if (!c) return;
-    const o = this.mates.get(c.m);
-    if (!o || o.go || o.zn !== this.zone || (c.goal && pl.goal !== c.goal) || pl.joy?.x || pl.joy?.y || pl.keys?.size) {
+    const o = c.mark ? this.marks.get(c.m) : this.mates.get(c.m);
+    if (!o || (!c.mark && (o.go || o.zn !== this.zone)) || (c.goal && pl.goal !== c.goal) || pl.joy?.x || pl.joy?.y || pl.keys?.size) {
       this.chase = null;
       return;
     }
     if (now - c.t < CHASE_STEP) return;
     c.t = now;
-    const at = this.posOf(o), dx = pl.pos.x - at.x, dz = pl.pos.z - at.z, d = Math.hypot(dx, dz);
+    const at = c.mark ? o : this.posOf(o), dx = pl.pos.x - at.x, dz = pl.pos.z - at.z, d = Math.hypot(dx, dz);
     // 走到了；或上一趟走完了、他也沒怎麼動（站的地方走不到更近）
-    if (d < CHASE_NEAR || (c.goal && !pl.path.length && Math.hypot(at.x - c.tx, at.z - c.tz) < 1)) {
+    const near = c.mark ? SPOT_NEAR : CHASE_NEAR;
+    if (d < near || (c.goal && !pl.path.length && Math.hypot(at.x - c.tx, at.z - c.tz) < 1)) {
       this.chase = null;
       return;
     }
     // 停在他前面一點（朝自己這邊），不撞進他身上
-    const k = (CHASE_NEAR * 0.6) / d;
+    // 球面的區域一次最多找 CHASE_LEG 遠：再遠的障礙物還沒算進來，路也會彎掉
+    const k = Math.max(c.mark ? 0 : near * 0.6, this.world.net ? d - CHASE_LEG : 0) / d;
     const goal = pl.walkToward(at.x + dx * k, at.z + dz * k, !!c.goal);
     if (!goal) {
       this.chase = null;
@@ -1040,21 +1048,26 @@ export class Party {
     const hit = this.player.pick(cx, cy);
     if (!hit) return false;
     this.lastMark = now;
-    const { x, y, z } = hit.point;
-    const f = face ? +Math.atan2(face.x - x, face.z - z).toFixed(2) : null;
+    const net = this.world.net, at = net?.givePoint(hit.point), { x, y, z } = at ?? hit.point;
+    const yaw = face ? Math.atan2(face.x - hit.point.x, face.z - hit.point.z) : 0, f = face ? net?.giveYaw(at, yaw) ?? +yaw.toFixed(2) : null;
     this.showMark(this.state.me, x, y, z, f);
     this.send('mark', { zn: this.zone, x: +x.toFixed(2), y: +y.toFixed(2), z: +z.toFixed(2), ...(face ? { p: 1, f } : {}) });
     return true;
   }
 
-  // 一人一個標記，新的換掉舊的。face 不是 null 就是拍照的站位，腳印朝這個方向
+  // 一人一個標記，新的換掉舊的。face 不是 null 就是拍照的站位，腳印朝這個方向。球面的區域 x、y、z、face 是線上的寫法，每幀由 net.mark 擺
   showMark(m, x, y, z, face = null) {
     this.dropMark(m);
     const spot = face !== null;
     const mark = spot ? makeSpot(face) : makeMark();
     mark.group.position.set(x, y, z);
     this.scene.add(mark.group);
-    this.marks.set(m, { mark, t: 0, el: null, x, y, z, spot, face, life: spot ? SPOT_TIME : MARK_TIME, stood: false });
+    const k = { mark, t: 0, el: null, x, y, z, spot, face, life: spot ? SPOT_TIME : MARK_TIME, stood: false };
+    this.marks.set(m, k);
+    if (this.world.net) {
+      Object.assign(k, { wire: { x, y, z, f: face }, face0: face });
+      this.world.net.mark(k);
+    }
   }
 
   // 拍的人說「好了」：收掉他的站位（m 是隊伍代號；mpId 是他在 multiplayer 的代號，收到口令時用）
@@ -1204,10 +1217,10 @@ export class Party {
         continue;
       }
       // 同一區：畫面上有這個人就照他的角色，沒有就照報來的座標
-      if (shown) {
-        _v.copy(other.pos);
-        _v.y += (other.ch.dims?.topY ?? 1.6) + 0.18;
-      } else {
+      const net = this.world.net;
+      if (shown) this.mp.over(other, (other.ch.dims?.topY ?? 1.6) + 0.18, _v);
+      else if (net) net.toward(other ? other.target.wire.n : net.dirOf(o, _w), 1.8, _v);
+      else {
         _v.set(other ? other.target.x : o.x, 0, other ? other.target.z : o.z);
         _v.y = this.world.groundY(_v.x, _v.z, other?.target.y) + 1.8;
       }
@@ -1245,7 +1258,10 @@ export class Party {
       ring.opacity = a * (0.7 + 0.3 * Math.sin(k.t * 4));
       const sc = 1 + 0.25 * Math.sin(k.t * 4);
       k.mark.ring.scale.set(sc, 1, sc);
-      _v.set(k.x, k.y + 0.6, k.z);
+      if (this.world.net) {
+        this.world.net.mark(k);
+        this.world.net.toward(this.world.net.dirOf(k.wire, _w), 0.6, _v);
+      } else _v.set(k.x, k.y + 0.6, k.z);
       const e = this.edge(this.screen(_v));
       if (e) {
         k.el = this.pin(k.el, MARK_COLOR, m);
@@ -1269,8 +1285,7 @@ export class Party {
     this.askEl = this.pin(this.askEl, COLORS[0]);
     this.askEl.classList.add('ask');
     this.askEl.hidden = false;
-    _v.copy(o.pos);
-    _v.y += (o.ch.dims?.topY ?? 1.6) + 0.18;
+    this.mp.over(o, (o.ch.dims?.topY ?? 1.6) + 0.18, _v);
     const s = this.screen(_v);
     this.put(this.askEl, 'over', s.x, s.y, 0, '');
   }

@@ -76,6 +76,7 @@ const GEO = {
 
 // ───────── 材質 ─────────
 
+// uHome、uUp：世界 → 牠站的那塊地、那裡的上方。平的區域是單位矩陣和 (0, 1, 0)，球面的區域（樂園）beast.js 每次畫之前填
 // 身體：自己發光的珍珠白，上面偏暖、肚子偏藍紫，邊緣亮一圈；有一道很慢的光往上走。
 // show 0 到 1：從光裡凝出來，雜訊高的地方先缺著，缺口的邊亮成金白；散掉時倒過來。
 // 霧照這一區的（內建的霧或 grade.js 的高度霧），再退回四成五：自己會發光，霧蓋不太住
@@ -83,11 +84,12 @@ const VERT = /* glsl */ `
 #include <common>
 #include <fog_pars_vertex>
 uniform vec3 uRoot;
+uniform mat4 uHome;
 varying vec3 vN, vW, vC, vL;
 void main() {
   vec4 wp = modelMatrix * vec4(position, 1.0);
   vW = wp.xyz;
-  vL = wp.xyz - uRoot;
+  vL = (uHome * wp).xyz - uRoot;
   vN = normalize(mat3(modelMatrix) * normal);
   vC = color;
   vec4 mvPosition = viewMatrix * wp;
@@ -98,6 +100,7 @@ const FRAG = /* glsl */ `
 #include <common>
 #include <fog_pars_fragment>
 uniform float uShow, uTime, uHorn;
+uniform vec3 uUp;
 varying vec3 vN, vW, vC, vL;
 float h3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float n3(vec3 x) {
@@ -112,7 +115,7 @@ void main() {
   if (n > th) discard;
   float edge = smoothstep(th - 0.12, th, n);
   vec3 V = normalize(cameraPosition - vW), N = normalize(vN);
-  float ndv = max(dot(N, V), 0.0), rim = pow(1.0 - ndv, 2.2), up = N.y * 0.5 + 0.5;
+  float ndv = max(dot(N, V), 0.0), rim = pow(1.0 - ndv, 2.2), up = dot(N, uUp) * 0.5 + 0.5;
   vec3 base = vC * mix(vec3(0.7, 0.74, 0.93), vec3(1.0, 0.98, 0.94), up);
   vec3 col = base * (0.8 + 0.2 * ndv) + vC * vec3(0.82, 0.9, 1.0) * rim;
   float band = smoothstep(0.75, 1.0, sin(vL.y * 8.0 + vL.z * 2.5 - uTime * 2.0) * 0.5 + 0.5);
@@ -129,7 +132,7 @@ void main() {
 
 function bodyMaterial(U, horn) {
   return new THREE.ShaderMaterial({
-    uniforms: { ...gradeUniforms(), uShow: U.show, uTime: U.time, uRoot: U.root, uHorn: { value: horn ? 1 : 0 } },
+    uniforms: { ...gradeUniforms(), uShow: U.show, uTime: U.time, uRoot: U.root, uHome: U.home, uUp: U.up, uHorn: { value: horn ? 1 : 0 } },
     vertexShader: VERT, fragmentShader: FRAG, vertexColors: true, fog: true,
   });
 }
@@ -180,7 +183,7 @@ void main() {
   p += normalize(vec3(aSeed.x - 0.5, aSeed.y * 0.7 + 0.15, aSeed.z - 0.5)) * uBurst * (0.8 + aSeed.w * 2.6);
   float c = cos(uHeading), s = sin(uHeading);
   p = vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z);
-  vec4 mv = viewMatrix * vec4(uRoot + p, 1.0);
+  vec4 mv = modelViewMatrix * vec4(uRoot + p, 1.0);
   vA = sin(life * 3.14159) * uAmt;
   gl_PointSize = (0.12 + 0.12 * aSeed.w) * uScale / max(-mv.z, 0.1);
   gl_Position = projectionMatrix * mv;
@@ -236,7 +239,7 @@ void main() {
 
 // 整隻白獸和身邊的光。回傳 { root, rig, parts, halo, pool, motes, pillar, prints, U }
 export function buildBeast() {
-  const U = { show: { value: 0 }, time: { value: 0 }, root: { value: new THREE.Vector3() } };
+  const U = { show: { value: 0 }, time: { value: 0 }, root: { value: new THREE.Vector3() }, home: { value: new THREE.Matrix4() }, up: { value: new THREE.Vector3(0, 1, 0) } };
   const flesh = bodyMaterial(U, false), horn = bodyMaterial(U, true);
   const mesh = (g, m = flesh) => new THREE.Mesh(g, m);
   const pivot = (x, y, z, ...kids) => {
