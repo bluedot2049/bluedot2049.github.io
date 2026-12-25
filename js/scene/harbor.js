@@ -51,15 +51,22 @@ export function hull(len, beam, depth, deck) {
   return tris(f);
 }
 
-// 彎頸燈柱：一根木柱，頂上往 dir 那邊伸一截橫木，吊一盞燈
-function lamp(k, x, y, z, dir, s = 1) {
-  const ax = Math.sin(dir), az = Math.cos(dir);
-  k.box(0.12 * s, 2.3 * s, 0.12 * s, POST, x, y + 1.15 * s, z);
-  k.box(0.08 * s, 0.08 * s, 0.6 * s, POST, x + ax * 0.27 * s, y + 2.25 * s, z + az * 0.27 * s, { ry: dir });
-  const lx = x + ax * 0.52 * s, lz = z + az * 0.52 * s, ly = y + 1.95 * s;
-  k.box(0.22 * s, 0.05 * s, 0.22 * s, '#2a201a', lx, ly + 0.17 * s, lz);
-  k.cyl(0.07 * s, 0.08 * s, 0.24 * s, '#ffd890', lx, ly, lz, { glow: true }, 6);
-  k.light(lx, ly, lz, '#ffcf80', 0.45 * s);
+// 彎頸燈柱：一根鑄鐵柱，頂上一段鐵彎往 dir 那邊勾過去，吊一盞上寬下窄的玻璃燈。棧橋和石板路旁（wharf.js）同一種
+// LAMP_PERCH：彎的最高點離柱子多遠、多高，貓頭鷹停在那裡（outdoor.js 的 perches）
+export const LAMP_PERCH = { out: 0.27, y: 2.67 };
+export function lamp(k, x, y, z, dir, s = 1) {
+  const ax = Math.sin(dir), az = Math.cos(dir), o = { ao: false }, iron = '#2e2830', iron2 = '#4a424c';
+  k.cyl(0.1 * s, 0.18 * s, 0.34 * s, iron, x, y + 0.17 * s, z, { ...o, color2: iron2 }, 8);
+  k.cyl(0.045 * s, 0.07 * s, 2.1 * s, iron, x, y + 1.32 * s, z, { ...o, color2: iron2 }, 8);
+  for (const h of [0.38, 2.34]) k.cyl(0.085 * s, 0.085 * s, 0.06 * s, GOLD, x, y + h * s, z, o, 8);
+  k.torus(0.27 * s, 0.034 * s, Math.PI, iron, x + ax * 0.27 * s, y + 2.36 * s, z + az * 0.27 * s, { ...o, ry: dir - Math.PI / 2 });
+  k.torus(0.13 * s, 0.024 * s, Math.PI * 1.5, iron, x + ax * 0.15 * s, y + 2.32 * s, z + az * 0.15 * s, { ...o, ry: dir - Math.PI / 2, rz: 0.6 });   // 彎裡的小卷
+  const lx = x + ax * 0.54 * s, lz = z + az * 0.54 * s, ly = y + 2.0 * s;
+  k.cyl(0.016 * s, 0.016 * s, 0.14 * s, iron, lx, ly + 0.32 * s, lz, o, 4);
+  k.cyl(0.05 * s, 0.15 * s, 0.09 * s, iron, lx, ly + 0.21 * s, lz, { ...o, color2: iron2 }, 8);
+  k.cyl(0.145 * s, 0.075 * s, 0.34 * s, '#ffd890', lx, ly, lz, { glow: true, color2: '#ffe6b0' }, 8);
+  k.cyl(0.08 * s, 0.04 * s, 0.07 * s, iron, lx, ly - 0.2 * s, lz, o, 8);
+  k.light(lx, ly, lz, '#ffcf80', 0.8 * s);
 }
 
 // 黑袍的人：長袍、肩膀、尖尖的兜帽，看不到臉
@@ -224,15 +231,24 @@ export function buildHarbor({ group, h, Z, G, SEA_LEVEL, SEA_BED, REFLECT_LAYER 
 
   // ---- 木棧橋 ----
   const J = JETTY;
-  for (let rel = J.r0 + 0.15; rel < J.end; rel += 0.3) {
-    const w = rel > J.r1 ? J.ehw * 2 : J.hw * 2, c = ['#8a6a48', '#7a5a3a', '#93724e', '#6e5034'][Math.floor(R() * 4)];
-    k.box(w + (R() - 0.5) * 0.06, 0.07, 0.27, c, J.x + (R() - 0.5) * 0.04, DECK - 0.035, Z(rel), { ry: (R() - 0.5) * 0.03 });
+  // 橋板比原本的寬，兩頭長短不齊；邊上壓一條收邊的長木，方台四周也壓一圈
+  for (let rel = J.r0 + 0.2; rel < J.end; rel += 0.4) {
+    const w = rel > J.r1 ? J.ehw * 2 : J.hw * 2, c = ['#84684c', '#765a40', '#8e7254', '#6e543c'][Math.floor(R() * 4)];
+    k.box(w + (R() - 0.5) * 0.14, 0.08, 0.37, c, J.x + (R() - 0.5) * 0.05, DECK - 0.04, Z(rel), { ...o, ry: (R() - 0.5) * 0.03 });
   }
-  for (const sx of [-1, 1]) k.box(0.14, 0.22, J.end - J.r0, '#4e3826', J.x + sx * (J.hw - 0.2), DECK - 0.18, Z((J.r0 + J.end) / 2));
+  for (const sx of [-1, 1]) {
+    k.box(0.16, 0.24, J.end - J.r0, '#4a3626', J.x + sx * (J.hw - 0.2), DECK - 0.2, Z((J.r0 + J.end) / 2), { ...o, color2: '#5e4632' });
+    k.box(0.15, 0.24, J.end - J.r1, '#4a3626', J.x + sx * (J.ehw - 0.12), DECK - 0.2, Z((J.r1 + J.end) / 2), { ...o, color2: '#5e4632' });
+    k.box(0.12, 0.05, J.end - J.r1 - 0.3, '#5e4630', J.x + sx * (J.ehw - 0.04), DECK + 0.02, Z((J.r1 + J.end) / 2), o);
+  }
   // 樁：橋面兩側每隔一段一根，方台四周多幾根；有幾根冒出橋面當繫船柱
+  // 每根粗細、高低、歪的方向都差一點；冒出橋面的削了頂、套一圈鐵箍
   const pile = (x, rel, up) => {
-    const top = DECK + up, bot = SEA_BED - 0.3;
-    k.cyl(0.13, 0.15, top - bot, '#4a3626', x, (top + bot) / 2, Z(rel), { color2: '#6a5038' }, 7);
+    const top = DECK + up + (up > 0 ? (R() - 0.5) * 0.2 : 0), bot = SEA_BED - 0.3, r = 0.13 + R() * 0.03, lx = (R() - 0.5) * 0.12, lz = (R() - 0.5) * 0.12;
+    k.cyl(r, r + 0.05, top - bot, '#3e2e22', x - lx, (top + bot) / 2, Z(rel) - lz, { ...o, color2: '#7a6048', lean: [lx, lz] }, 7);
+    if (up <= 0) return;
+    k.cyl(r * 0.5, r + 0.01, 0.1, '#8e7254', x, top + 0.05, Z(rel), o, 7);
+    k.cyl(r + 0.025, r + 0.03, 0.1, '#2e2830', x, top - 0.1, Z(rel), o, 7);
   };
   for (let rel = 40.5, i = 0; rel < J.r1; rel += 2.5, i++) for (const sx of [-1, 1]) pile(J.x + sx * (J.hw - 0.08), rel, i % 3 === 1 ? 0.55 : -0.02);
   for (const rel of [J.r1 + 0.2, (J.r1 + J.end) / 2, J.end - 0.15]) for (const sx of [-1, 1]) pile(J.x + sx * (J.ehw - 0.1), rel, 0.55);

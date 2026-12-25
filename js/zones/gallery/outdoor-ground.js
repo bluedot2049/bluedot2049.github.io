@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { Water } from '../../../vendor/Water.js';
 import { REFLECT_LAYER } from '../../core/scenery.js';
-import { BW, DROP, MEADOW, ORDER, SD, SEA_BED, SEA_LEVEL, SUN_DIR, SW, TD, TW } from './outdoor-map.js';
+import { BW, DROP, MEADOW, ORDER, QUAY, SD, SEA_BED, SEA_LEVEL, SHED, SUN_DIR, SW, TD, TW } from './outdoor-map.js';
 
 export const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -36,6 +36,8 @@ export function makeTerrain(z0) {
     // 房子後方和兩側壓平，不然整棟會埋進山坡
     const dx = Math.max(0, Math.abs(x) - BW - 1), dz = Math.max(0, rel - TD, -rel - 40);
     h = Math.min(h, Math.max(0, Math.hypot(dx, dz) - 3) * 0.6);
+    // 港邊壓平，岸壁和渡船屋才不會埋進右邊的丘陵（網格 4 公尺一格，外面多留一格才開始升）
+    h *= smooth(4, 12, Math.hypot(Math.max(0, QUAY.x0 - x, x - QUAY.x1), Math.max(0, SHED.rel - 2 - rel, rel - QUAY.r1)));
     // 夕陽那一側盡頭挖成海灣，兩側的丘陵留著
     const sea = smooth(39, 47, rel) * (1 - smooth(34, 80, Math.abs(x)));
     const y = -DROP + Math.min(h, 40);

@@ -85,7 +85,7 @@ export function buildWorld(scene, gallery, opts = {}) {
   // gallery.json 的 cellar：前廳入口牆（進門左手邊）開一道門往下到地下室（cellar.js），門在原本佈告欄那個位置
   const CELLAR_X = 1.5;
   if (gallery.cellar && rooms[0].type === 'hall') rooms[0].cellarDoor = CELLAR_X;
-  const helpers = { bucketObjects, glowPoints, tag, uTime, shadowMat: shared().shadowMat };
+  const helpers = { bucketObjects, glowPoints, tag, uTime, shadowMat: shared().shadowMat, fadeByBoxes };
   for (const room of rooms) {
     room.spans = room.spans || [];
     if (room.type === 'outdoor') outdoor = room.outdoor = buildOutdoor(room, helpers);

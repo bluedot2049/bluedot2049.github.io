@@ -400,15 +400,15 @@ export function buildArcane({ shell, group, h, R, z0, Z, d }) {
   pipes(k, 4.55, z0, EAVE - 0.1);
 
   // 山牆的玫瑰窗和石框
-  const roseY = EAVE + 0.8;
-  const rose = new THREE.Mesh(new THREE.CircleGeometry(0.55, 40), new THREE.MeshBasicMaterial({ map: roseTexture(), transparent: true }));
+  const roseY = EAVE + 1.32;
+  const rose = new THREE.Mesh(new THREE.CircleGeometry(0.8, 40), new THREE.MeshBasicMaterial({ map: roseTexture(), transparent: true }));
   rose.position.set(0, roseY, z0 - 0.025);
   rose.rotation.y = Math.PI;
   shell.add(rose);
-  k.torus(0.58, 0.07, Math.PI * 2, '#cdbb98', 0, roseY, z0 - 0.03, {});
+  k.torus(0.84, 0.1, Math.PI * 2, '#cdbb98', 0, roseY, z0 - 0.03, {});
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2;
-    k.box(0.1, 0.1, 0.1, '#b8a88a', Math.cos(a) * 0.66, roseY + Math.sin(a) * 0.66, z0 - 0.05, { rz: a + Math.PI / 4 });
+    k.box(0.14, 0.14, 0.12, '#b8a88a', Math.cos(a) * 0.96, roseY + Math.sin(a) * 0.96, z0 - 0.05, { rz: a + Math.PI / 4 });
   }
   k.light(0, roseY, z0 - 0.2, '#ffb070', 2.6);
 

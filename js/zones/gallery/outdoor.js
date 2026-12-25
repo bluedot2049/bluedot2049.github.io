@@ -5,13 +5,15 @@
 // 座標：rel 是離後門的距離，往草原方向為正，世界座標 z = z0 - rel。
 import * as THREE from 'three';
 import { Kit, newBucket, rng } from '../../core/props.js';
-import { JETTY, buildHarbor, onJetty } from '../../scene/harbor.js';
+import { JETTY, LAMP_PERCH, buildHarbor, onJetty } from '../../scene/harbor.js';
 import { buildLore } from './lore.js';
 import { buildTree } from './tree.js';
 import { buildEasel } from './easel.js';
 import { makeSpots, gardenOpen } from './garden-spots.js';
 import { REFLECT_LAYER } from '../../core/scenery.js';
-import { BW, DROP, JETTY_NAME, MEADOW, MEADOW_NAME, ORDER, PAV, SD, SEA_BED, SEA_LEVEL, SUN_DIR, SW, TD, TRAIL, TRAIL_W, TW } from './outdoor-map.js';
+import { ANNEX } from './outdoor-house.js';
+import { buildWharf, onWharf, paved, wayDist } from './wharf.js';
+import { BW, DROP, JETTY_NAME, MEADOW, MEADOW_NAME, ORDER, PAV, SD, SEA_BED, SEA_LEVEL, SUN_DIR, SW, TD, TRAIL, TRAIL_W, TW, onQuay } from './outdoor-map.js';
 import { buildSea, grass, groundMesh, makeTerrain, meadowWade, nearestOnLine, patch, seeds, smooth, vnoise } from './outdoor-ground.js';
 import { bread, fruit, goblet, parkBench, pavilion } from './outdoor-props.js';
 import { bush, canopy, farTree, flowerBed } from './outdoor-plants.js';
@@ -152,6 +154,7 @@ export function buildOutdoor(room, h) {
       const rel = u * u * r1 + 2 * u * t * cr + t * t * r2 + (R() - 0.5) * 0.2;
       const r = 0.24 + R() * 0.1;
       const col = R() < 0.5 ? '#a89a88' : '#9a8c7a', sx = 1 + R() * 0.3, ry = R() * 3;   // 亂數照原本的順序取
+      if (wayDist(x, rel) < 1.25) continue;   // 石階口那幾塊讓給往港口的石板路（wharf.js）
       k.cyl(r, r + 0.03, 0.05, col, x, G + 0.02, Z(rel), { sx, ry }, 7);
       stone(x, Z(rel), (r + 0.03) * sx, r + 0.03, ry, 0.25);
     }
@@ -159,13 +162,17 @@ export function buildOutdoor(room, h) {
   path(0, TD + SD, 0.5, 15, 7.3, 22.2);
   path(0, TD + SD, -1, 14, -5.6, 18.6);
 
+  // 往港口的石板路、岸壁、渡船屋和大路牌（wharf.js）。自己一組亂數，不動到草原其他東西
+  const wharf = buildWharf({ group, bucket, h, Z, G, stone, heightAt, REFLECT_LAYER });
+  for (const b of wharf.blocks) block(b.x, b.z, b.hw, b.hd, b.rot);
+
   // 草原邊上的石頭和灌木。擋到小徑的不擺，但亂數照取，其他的位置才不會跟著變
   const skipK = new Kit(R), skipV = new Kit(vk.R);
   for (let i = 0; i < 16; i++) {
     const a = R() * Math.PI * 2, e = 0.92 + R() * 0.35;
     const x = Math.cos(a) * MEADOW.rx * e, rel = MEADOW.c + Math.sin(a) * MEADOW.rz * e;
     if (rel < TD + 2) continue;
-    const y = heightAt(x, Z(rel)), skip = nearTrail(x, Z(rel), 1.4) || onJetty(x, rel, -1.2);
+    const y = heightAt(x, Z(rel)), skip = nearTrail(x, Z(rel), 1.4) || onJetty(x, rel, -1.2) || onWharf(x, rel) || wayDist(x, rel) < 1.8;
     if (R() < 0.5) {
       const r = 0.25 + R() * 0.35;
       (skip ? skipK : k).rock(r, R() < 0.5 ? '#8a8078' : '#7a7068', x, y + r * 0.4, Z(rel), { sy: 0.7, ry: R() * 3 });
@@ -341,6 +348,7 @@ export function buildOutdoor(room, h) {
   // 涼亭的石凳面向海。新座位一律加在最後，舊的座位編號不變，多人同步才對得上
   for (const dx of [-0.45, 0.45]) seat(pavBench.x + dx, pavBench.z, 0.45, Math.PI);
   for (const dx of [-0.4, 0.4]) seat(jettyBench.x + dx, jettyBench.z, 0.45, Math.PI, false, jettyBench.x + dx, jettyBench.z - 0.75);
+  for (const s of wharf.seats) seat(s.x, s.z, 0.45, s.h, false, s.x + Math.sin(s.h) * 0.75, s.z + Math.cos(s.h) * 0.75);   // 渡船屋布篷下的長椅
 
   // ---- 合併 ----
   k.emit(bucket, 0, 0, 0);
@@ -360,7 +368,7 @@ export function buildOutdoor(room, h) {
   };
   const gardenSpots = gardenOpen() ? makeSpots({ tree: treeAt, hollow: tree.hollow, free: gardenFree, groundY: heightAt }) : [];
   for (const p of gardenSpots) stone(p.x, p.z, 0.1, 0.1, 0, 0.5);
-  meadowGroup.add(grass(terrain, z0, coarse ? 10000 : 20000, h.uTime, (x, z) => nearTrail(x, z, 0.6) || onJetty(x, z0 - z, -0.15) || onMat(x, z), stones));
+  meadowGroup.add(grass(terrain, z0, coarse ? 10000 : 20000, h.uTime, (x, z) => nearTrail(x, z, 0.6) || onJetty(x, z0 - z, -0.15) || paved(x, z0 - z) || onMat(x, z), stones));
   meadowGroup.add(seeds(mz, h.uTime));
   meadowGroup.add(h.glowPoints(Array.from({ length: 28 }, () => {
     const a = R() * Math.PI * 2, e = Math.sqrt(R()) * 1.1;
@@ -393,7 +401,7 @@ export function buildOutdoor(room, h) {
     if (nearestOnLine(entPts, entCum, x, z).d < 1.3 - m) return true;
     const dp = Math.hypot(x - pc.x, z - pc.z);
     if (dp < PLAZA - m && (dp > PAV.r + m || rimLow(x - pc.x, z - pc.z))) return true;
-    if (onJetty(x, rel, m)) return true;
+    if (onJetty(x, rel, m) || onQuay(x, rel, m)) return true;
     if (onHill(x, z)) return true;
     return nearestOnLine(trailPts, trailCum, x, z).d < TRAIL_W - m;
   };
@@ -415,7 +423,7 @@ export function buildOutdoor(room, h) {
     // 涼亭石台上是平的；入口石階那一條接一道斜坡，走上去不會突然跳一格。台基其他幾面就是地面
     const dx = x - pc.x, dz = z - pc.z, dp = Math.hypot(dx, dz);
     if (dp < PAV.r) return F;
-    if (onJetty(x, rel)) return G + 0.1;
+    if (onJetty(x, rel) || onQuay(x, rel)) return G + 0.1;
     const y = heightAt(x, z);
     const side = Math.abs(dx * Math.sin(ent) - dz * Math.cos(ent)), front = dx * Math.cos(ent) + dz * Math.sin(ent);
     const ramp = (front > 0 && side < 1.3) || rimLow(dx, dz);
@@ -431,6 +439,7 @@ export function buildOutdoor(room, h) {
       arcane.update(t);
       tree.update(t, cam, target);
       harbor.update(t);
+      wharf.update(t);
       lore.update(t, target);
       // 人走過草叢：草往兩邊分開（outdoor-ground.js 的 meadowWade），剛走過的路留一下才合回來；剛進來或被傳送就不劃開
       if (target) {
@@ -453,8 +462,8 @@ export function buildOutdoor(room, h) {
       { ...tree.perch, w: 6 },
       { x: -TW + 0.3, y: 2.9, z: Z(TD - 0.35), h: Math.PI, w: 1.5 },
       { x: TW - 0.3, y: 2.9, z: Z(TD - 0.35), h: Math.PI, w: 1.5 },
-      { x: JETTY.x - JETTY.hw + 0.1, y: G + 2.4, z: Z(42), h: Math.PI * 1.3, w: 1.5 },
-      { x: JETTY.x + JETTY.ehw - 0.15, y: G + 2.4, z: Z(JETTY.end - 0.3), h: Math.PI, w: 1 },
+      { x: JETTY.x - JETTY.hw + 0.1 + LAMP_PERCH.out, y: G + 0.1 + LAMP_PERCH.y, z: Z(42), h: Math.PI * 1.3, w: 1.5 },
+      { x: JETTY.x + JETTY.ehw - 0.15 - LAMP_PERCH.out, y: G + 0.1 + LAMP_PERCH.y, z: Z(JETTY.end - 0.3), h: Math.PI, w: 1 },
       { x: pc.x, y: F + 5.13, z: pc.z, h: Math.PI * 0.75, w: 1.5 },
     ],
     dock: harbor.dock,
@@ -467,7 +476,11 @@ export function buildOutdoor(room, h) {
     placeAt: (x, z) => (onJetty(x, z0 - z) && z0 - z > JETTY.r1 ? JETTY_NAME : MEADOW_NAME),
     meadow: MEADOW_NAME,
     // 離屋子多遠：在屋裡是負的
-    shellGap: (p) => Math.max(Math.abs(p.x) - (BW + 0.3), z0 - 0.2 - p.z, p.z - (zFront + 0.3)),
+    // 右側的矮工坊（outdoor-house.js）另外一塊
+    shellGap: (p) => Math.min(
+      Math.max(Math.abs(p.x) - (BW + 0.3), z0 - 0.2 - p.z, p.z - (zFront + 0.3)),
+      Math.max(BW - p.x, p.x - (BW + ANNEX.w + 0.5), z0 + ANNEX.from - 0.4 - p.z, p.z - (z0 + ANNEX.from + ANNEX.len + 0.4)),
+    ),
     inField,
   };
 }

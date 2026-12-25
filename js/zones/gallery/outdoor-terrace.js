@@ -8,6 +8,8 @@ import { BW, DROP, EAVE, RIDGE, SD, STEPS, SW, TD, TW, YB } from './outdoor-map.
 import { facadeTexture, face, stoneTexture, tileTexture } from './outdoor-textures.js';
 import { DARK_WOOD, STONE, appleCrate, banquet, barrel, bistro, chair, pot } from './outdoor-props.js';
 import { smoke } from './outdoor-sky.js';
+import { dressHouse } from './outdoor-house.js';
+import { nameSign } from './wharf.js';
 
 export function buildTerrace(c) {
   const { z0, shell, R, group, h, Z, room, block, bucket } = c;
@@ -25,19 +27,18 @@ export function buildTerrace(c) {
     face(facadeMat, BW * 2, YB, EAVE, 0, zFront, 0, 4, 0, 1),
   );
   const sk = new Kit(R), shellBucket = newBucket();
-  // 屋頂：沿 z 的雙斜面，深紫灰石板
-  const run = BW + 0.45, rise = RIDGE - EAVE, slope = Math.hypot(run, rise), ang = Math.atan2(rise, run);
-  for (const sx of [-1, 1]) {
-    sk.box(slope + 0.1, 0.14, depth + 0.8, '#4e3e4c', sx * run / 2, EAVE + rise / 2 + 0.05, zMid, { rz: -sx * ang, color2: '#6a5468' });
-  }
-  sk.box(0.2, 0.2, depth + 0.85, '#3a2e38', 0, RIDGE + 0.12, zMid);
+  // 屋頂、階梯山牆、扶壁、側窗、老虎窗、工坊、後門的石拱和拱上的字（outdoor-house.js、wharf.js 的 nameSign）
+  const rise = RIDGE - EAVE;
+  dressHouse(sk, { z0, zFront });
+  shell.add(nameSign(z0));
   // 山牆
   const tri = new THREE.Shape([new THREE.Vector2(-BW, 0), new THREE.Vector2(BW, 0), new THREE.Vector2(0, rise)]);
   for (const zz of [z0, zFront - 0.12]) sk.add(new THREE.ExtrudeGeometry(tri, { depth: 0.12, bevelEnabled: false }), '#d2bc98', 0, EAVE, zz);
   // 煙囪在赤化的正上方，冒玫瑰色的煙
   const chim = { x: 2.6, z: z0 + 5 };
-  sk.box(0.7, 2.2, 0.7, '#8a5a48', chim.x, EAVE + 1.6, chim.z);
-  sk.box(0.85, 0.15, 0.85, '#5a3a30', chim.x, EAVE + 2.75, chim.z);
+  sk.box(0.7, 3.0, 0.7, '#8a5a48', chim.x, EAVE + 2.1, chim.z, { ao: false, color2: '#a06a54' });
+  sk.box(0.9, 0.16, 0.9, '#5a3a30', chim.x, EAVE + 3.66, chim.z, { ao: false });
+  sk.cyl(0.14, 0.2, 0.4, '#a4664a', chim.x, EAVE + 3.9, chim.z, { ao: false }, 7);
   // 後門兩側的窗和壁燈
   for (const x of [-3.3, 3.3]) {
     const wk = new Kit(R);
@@ -52,7 +53,7 @@ export function buildTerrace(c) {
   }
   sk.emit(shellBucket, 0, 0, 0);
   for (const o of h.bucketObjects(shellBucket)) shell.add(o);
-  shell.add(smoke(chim.x, EAVE + 2.85, chim.z));
+  shell.add(smoke(chim.x, EAVE + 4.1, chim.z));
   // 塔樓、玫瑰窗、符文、圓陣、漂浮物這些魔法裝飾在 arcane.js
   const arcane = buildArcane({ shell, group, h, R, z0, Z, d: { BW, EAVE, RIDGE, YB, TW, TD, SW, G: -DROP } });
 
