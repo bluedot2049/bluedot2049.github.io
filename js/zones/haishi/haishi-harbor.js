@@ -67,7 +67,7 @@ export function buildHarbor(c) {
   for (const [x, z] of [[-25.6, 8.78], [-21.2, 8.78], [-16.0, 8.78], [-11.6, 11.78], [9.3, 8.78], [14.2, 8.78]]) bollard(x, z);
   const lampsW = [[-26.4, 8.84], [-20.6, 8.84], [-15.2, 8.84], [-10.4, 11.84]], lampsE = [[8.6, 8.84], [14.6, 8.84]];
   for (const [x, z] of [...lampsW, ...lampsE]) quayLamp(x, z);
-  for (let i = 0; i < lampsW.length - 1; i++) string(...lampsW[i], ...lampsW[i + 1], 2.5, 1.4);
+  for (let i = 0; i < lampsW.length - 1; i++) string(...lampsW[i], ...lampsW[i + 1], 2.42, 1.4);
 
   // 倉庫：石砌牆腳，下半截黑色雨淋板，上半截白灰牆，大門上一道小披簷，正面掛屋號。
   // zf 是正面的 z，房子往北長 d。open 的大門開著，裡面亮燈、堆著貨
@@ -198,7 +198,7 @@ export function buildHarbor(c) {
     for (const sx of [F.x0 + 0.2, F.x1 - 0.2]) lantern(k, sx, 2.75, F.z0 + 0.62, 0.8);
     const jl = [12.5, 16.5, 20.4];
     for (const z of jl) quayLamp(F.x0 + 0.15, z);
-    for (let i = 0; i < jl.length - 1; i++) string(F.x0 + 0.15, jl[i], F.x0 + 0.15, jl[i + 1], 2.5, 1.4);
+    for (let i = 0; i < jl.length - 1; i++) string(F.x0 + 0.15, jl[i], F.x0 + 0.15, jl[i + 1], 2.42, 1.4);
     for (const z of [11.2, 13.8, 17.2, 20.2]) bollard(F.x1 - 0.2, z);
     // 售票亭
     const bx = 14.2, bz = 6.2, tk = new Kit(R);

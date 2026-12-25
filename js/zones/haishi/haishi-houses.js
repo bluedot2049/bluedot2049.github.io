@@ -12,6 +12,8 @@ import { buildNewsStand, buildPress, PRESS_LOT } from './haishi-press.js';
 import { place } from '../../core/trinkets.js';
 import { place as placeBig } from '../../core/bigprops.js';
 import { place as placeProp } from './haishi-props.js';
+import { FACADE, facadeKit } from './haishi-facade.js';
+import { buildStrings, cord, tableLamp } from './haishi-strings.js';
 
 // 街角的大件（haishi-props.js）：[名字, x, z, 地面高, 朝向 ry（正面原本朝 +z）, 擋路的範圍 [x0, x1, z0, z1]（擺正時的局部座標）, 多高]
 const PROPS = [
@@ -83,7 +85,7 @@ export function plaqueTexture(text) {
 
 
 export function houseKit(c) {
-  const { R, pick, STONES, OCHRE, coarse, lantern, solid, fader, wbox, bucket, doors, LEAF, BAMBOO, groundUnder, obstacles, group } = c;
+  const { R, pick, STONES, OCHRE, coarse, lantern, hung, solid, fader, wbox, bucket, doors, LEAF, BAMBOO, groundUnder, obstacles, group } = c;
   // ---------- 房子 ----------
   // ---------- 房子 ----------
   // 海市的房子是一代一代疊上去的：最底下是最老的石砌基座，一樓是木板或石牆，二樓以上是白灰牆或木構，
@@ -149,8 +151,12 @@ export function houseKit(c) {
     kk.plane(0.11, 0.3, '#e8c850', x, y, z + 0.03, { glow: true, color2: '#fff0a0' });
     kk.plane(0.05, 0.05, '#a8221a', x, y + 0.06, z + 0.035);
   };
-  const house = (o) => {
-    const hk = new Kit(R), { w, d, y0 } = o, rot = o.rot || 0;
+  // 牆面現在由 haishi-facade.js 照每條街的樣子蓋（最下面的 house），這裡只決定格局：幾層、多寬、屋頂多大、門開在哪，回傳 plan。
+  // 抽亂數的次數不能變，後面整個鎮都接著同一串；to 給了就把零件、門口、擋路的範圍丟進那一組（kit 是不做零件的空 Kit）。?facade=0 蓋出來的是這裡原本的牆面
+  const TOWN = { doors, solid, signs, fader, bucket };
+  const shell = (o, to = TOWN) => {
+    const { doors, solid, signs, fader, bucket } = to;
+    const hk = to.kit ?? new Kit(R), { w, d, y0 } = o, rot = o.rot || 0;
     const ground = o.ground ?? y0, hand = 0.8 + R() * 0.45, tile = R() < 0.07 ? '#4a7a6a' : pick(TILES), fz = d / 2 + 0.02;
     // 招牌在世界座標裡：把這間房子自己的座標轉出去
     const cr = Math.cos(rot), sr = Math.sin(rot), world = (lx, lz) => [o.x + lx * cr + lz * sr, o.z - lx * sr + lz * cr];
@@ -163,6 +169,7 @@ export function houseKit(c) {
     // 一樓：大多是深色木板，有的是石牆，少數是土黃的灰泥
     const h1 = Math.min(o.h, 2.3 + R() * 0.6), m = R();
     const wall1 = m < 0.55 ? pick(TIMBER) : m < 0.8 ? pick(STONES) : pick(OCHRE);
+    const plan = { hand, tile, stone, h1, wall1, ochre: OCHRE.includes(wall1), door: null, sign: 0, levels: [], row: false, chimney: null, attic: null };
     hk.box(w, h1, d, wall1, 0, y0 + h1 / 2, 0, { color2: shade(wall1, 0.05) });
     // 土黃灰泥的一樓加腰壁：牆腳一圈深色，泥水濺髒的那一段
     if (OCHRE.includes(wall1)) hk.box(w + 0.04, 0.75, d + 0.04, shade(wall1, -0.2), 0, y0 + 0.375, 0, { color2: shade(wall1, -0.14) });
@@ -187,6 +194,7 @@ export function houseKit(c) {
       const dw = doorway(hk, dk, dx, y0, fz, hand, h1 - 0.3);
       const [ex, ez] = world(dx, fz + 0.6);
       doors.push({ x: ex, z: ez, y: y0 });
+      plan.door = { kind: dk, x: dx, w: dw };
       const kind = pick(['grid', 'grid', 'grid', 'slit', 'round']);
       for (let i = 0; i < slots; i++) {
         if (i === ds || R() < 0.25) continue;
@@ -206,6 +214,7 @@ export function houseKit(c) {
       const text = pick(HOUSE_SIGNS), sx = (R() < 0.5 ? -1 : 1) * (w / 2 + 0.22), paper = R() < 0.35;
       const style = paper ? { bg: '#f0e0c0', fg: '#8a1e14' } : { bg: '#2a1a12', fg: '#e8c878' };
       hk.box(0.5, 0.05, 0.05, DARK, sx * 0.94, y0 + 2.35, fz + 0.1);
+      plan.sign = sx;
       const sh = 0.36 * Math.min(3, [...text].length), [gx, gz] = world(sx, fz + 0.1);
       for (const side of [1, -1]) signs.add(text, gx + cr * 0.012 * side, y0 + 2.3 - sh / 2, gz - sr * 0.012 * side, 0.36, rot + (side * Math.PI) / 2, style);
     }
@@ -222,7 +231,7 @@ export function houseKit(c) {
       const between = R();
       if (between < 0.45 && !jut && over === 0) {
         addRoof(hk, px, top - 0.42, fz, pw + 0.5, 1.8, 0.42, { front: true, tile, lift: 0.14, curl: 0, seg: coarse ? 0.6 : 1 });
-        if (!o.shop && n === 0) for (const sx of [-0.3, 0.3]) lantern(hk, px + sx * pw, top - 0.95, fz + 0.62, 0.7);
+        if (!o.shop && n === 0) for (const sx of [-0.3, 0.3]) { lantern(hk, px + sx * pw, top - 0.95, fz + 0.62, 0.7); cord(hk, px + sx * pw, top - 0.74, fz + 0.62, 0.4); }
       }
       over = jut;
       const fz2 = d / 2 + over + 0.025;
@@ -246,6 +255,7 @@ export function houseKit(c) {
         for (let i = 0; i <= mm; i++) hk.box(0.04, 0.78, 0.04, FRAME, nx - ww / 2 - 0.1 + ((ww + 0.2) * i) / mm, top + 0.43, fz2 + 0.68);
         lampZ = fz2 + 0.45;
       }
+      plan.levels.push({ x: nx, w: ww, y: top, h: fh, wall, plaster, over, between });
       top += fh;
       pw = ww;
       px = nx;
@@ -257,6 +267,7 @@ export function houseKit(c) {
     addRoof(hk, px, top, rz, RW, RD, RH, { ry: along ? 0 : Math.PI / 2, tile, end: wall, lift: 0.3 + R() * 0.3, curl: 0.14 + R() * 0.22, ridge, seg: coarse ? 0.6 : 1 });
     if (!along && !hip) lattice(hk, px, top + RH * 0.32, dd / 2 + 0.42, 0.5, 0.45, true);
     let crown = top + RH;
+    plan.roof = { x: px, w: pw, top, RH, RD, along, hip };
     // 屋脊兩頭的小獸
     if (R() < 0.4) for (const e of [-1, 1]) {
       const L = Math.max(0.2, ridge - 0.15), bx = px + (along ? e * L : 0), bz = rz + (along ? 0 : e * L);
@@ -266,7 +277,8 @@ export function houseKit(c) {
     // 屋簷下一排燈籠（至少兩顆才掛，單顆孤零零的沒有味道）；簷角掛銅鈴
     if (R() < 0.65) {
       const k2 = Math.max(1, Math.floor(pw / 1.4));
-      if (k2 > 1) for (let i = 0; i < k2; i++) lantern(hk, px - pw / 2 + (pw * (i + 0.5)) / k2, top - 0.42, lampZ + over, 0.85);
+      plan.row = k2 > 1;
+      if (k2 > 1) for (let i = 0; i < k2; i++) { const lx = px - pw / 2 + (pw * (i + 0.5)) / k2; lantern(hk, lx, top - 0.42, lampZ + over, 0.85); cord(hk, lx, top - 0.17, lampZ + over, 0.22); }
     }
     if (R() < 0.25) for (const e of [-1, 1]) hk.cone(0.07, 0.13, GOLD, px + e * (RW / 2 - 0.25), top - 0.12, rz + RD / 2 - 0.2);
     // 後來加蓋的：屋頂上的竹木小閣樓、從二樓挑出去的吊樓、曬衣竿
@@ -276,6 +288,7 @@ export function houseKit(c) {
       addRoof(hk, ax, ay + ah, rz + 0.1, aw + 0.5, 1.6, 0.4, { tile: pick(TILES), lift: 0.2, ridge: (aw + 0.5) / 2 });
       opening(hk, 'grid', ax, ay + ah * 0.5, rz + 0.67, 0.7, true);
       crown = Math.max(crown, ay + ah + 0.4);
+      plan.attic = { w: aw, h: ah, x: ax, y: ay, color: ac };
     }
     if (n >= 1 && !o.shop && R() < 0.22) {
       const cw = 1.0 + R() * 0.5, side = R() < 0.5 ? -1 : 1, cx = side * (w / 2 - cw / 2), cy = y0 + h1 + 0.3, ch = 1.3, cz = fz + 0.45 + over;
@@ -301,6 +314,7 @@ export function houseKit(c) {
       hk.box(0.3, RH * 0.7 + 0.4, 0.3, '#5a524c', cx, top + RH * 0.4 + 0.1, cz);
       hk.box(0.42, 0.08, 0.42, '#2a2622', cx, top + RH * 0.75 + 0.32, cz);
       hk.puff(cx, top + RH * 0.75 + 0.4, cz, 'smoke', 1.1);
+      plan.chimney = { x: cx, z: cz };
     }
     // 魔法：少數屋頂上浮著一盞淡藍的燈，沒有繩子吊著
     if (R() < 0.06) lantern(hk, px + (R() - 0.5), crown + 0.9 + R() * 0.6, rz, 0.6, '#9ad0ff', '#e8f6ff');
@@ -323,8 +337,12 @@ export function houseKit(c) {
       wbox(o.x, o.z, rot, px - RW / 2 - 0.2, px + RW / 2 + 0.2, top - 0.3, crown + 0.4, rz - RD / 2 - 0.2, rz + RD / 2 + 0.2),
       wbox(o.x, o.z, rot, -w / 2 - 0.3, w / 2 + 0.3, y0 + 1.9, top, d / 2, d / 2 + 1.0 + over),
     ]);
-    hk.emit(bucket, o.x, o.z, rot + (R() - 0.5) * 0.03);
+    plan.yaw = rot + (R() - 0.5) * 0.03;
+    hk.emit(bucket, o.x, o.z, plan.yaw);
+    return plan;
   };
+  const homes = [];
+  const house = FACADE ? facadeKit({ shell, R, doors, solid, signs, fader, bucket, lantern, hung, coarse, homes }) : shell;
   const streetOf = (a) => a.street ?? a.id;
   // 一條街在 x 這裡是哪一塊平的路面
   const flatAt = (street, x) => AREAS.find((a) => streetOf(a) === street && a.y != null && x >= a.x0 && x <= a.x1);
@@ -370,7 +388,7 @@ export function houseKit(c) {
         lattice(tk, ox * (s / 2 + 0.02), y + th * 0.5, oz * (s / 2 + 0.02), s * 0.45, th * 0.45, true, a);
       }
       addRoof(tk, 0, y + th, 0, eave, eave, last ? 1.5 : 0.6, { ridge: 0, lift, tile });
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) lantern(tk, sx * eave * 0.46, y + th + lift - 0.42, sz * eave * 0.46, 0.6);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) { lantern(tk, sx * eave * 0.46, y + th + lift - 0.42, sz * eave * 0.46, 0.6); cord(tk, sx * eave * 0.46, y + th + lift - 0.24, sz * eave * 0.46, 0.2); }
       y += th;
       s *= 0.8;
     }
@@ -532,7 +550,7 @@ export function houseKit(c) {
     const [mx, mz] = world(ax, fz - AD / 2 - 0.05);
     return { id: 'darkroom', x: mx, y: y0, z: mz, heading: rot };
   };
-  return { house, frontage, tower, darkroom, signs, flatAt, streetOf, noren, lattice };
+  return { house, homes, frontage, tower, darkroom, signs, flatAt, streetOf, noren, lattice };
 }
 
 export function buildStreets(c) {
@@ -708,8 +726,7 @@ export function buildStreets(c) {
       if (i !== 1) k.puff(bx, T + 0.1, bz, 'steam', 0.45);
     }
     k.cyl(0.05, 0.05, 0.12, '#c8b898', x + 0.6, T + 0.06, z - 0.2, {}, 8);
-    lantern(k, x, 2.2, z, 0.8);
-    k.box(0.02, 1.2, 0.02, DARK, x, 3.0, z);
+    tableLamp(k, lantern, x, z, sx);
     k.pool(x, 0, z, 2.2, '#ffa060', 0.3);
     obstacles.push({ x, z, hw: 0.85, hd: 1.0 });
   }
@@ -742,21 +759,8 @@ export function buildStreets(c) {
   }
 
   // ---------- 街上的燈籠串 ----------
-  // 碼頭：兩角立竹竿，拉三條到信差站和魚市的屋簷
-  for (const sx of [-1, 1]) {
-    k.box(0.1, 3.8, 0.1, DARK, sx * 7.75, 1.9, 11.75);
-    k.box(0.1, 3.8, 0.1, DARK, sx * 7.75, 1.9, 6.4);
-    string(sx * 7.75, 11.75, sx * 2.4, 5.3, 3.3, 1.5);
-    string(sx * 7.75, 6.4, sx * 7.75, 11.75, 3.4, 1.4);
-  }
-  string(-7.75, 9.1, 7.75, 9.1, 3.7, 1.6);
-  // 鎮上：每一段街的上空斜斜地來回拉，寬的地方再橫拉一條
-  for (const a of AREAS) {
-    if (a.y == null || !a.street || a.view) continue;
-    const y = a.y + 2.9;
-    for (let x = a.x0 + 0.4; x < a.x1 - 1.2; x += 3 + R() * 1.2) string(x, a.z1 - 0.4, Math.min(a.x1 - 0.3, x + 3.2), a.z0 + 0.7, y + R() * 0.3, 1.25);
-    if (a.z1 - a.z0 > 5.5) string(a.x0 + 0.3, (a.z0 + a.z1) / 2, a.x1 - 0.3, (a.z0 + a.z1) / 2 + (R() - 0.5), y + 0.45, 1.6);
-  }
+  buildStrings({ k, string, fader });
+  R.at(SEEK.strings);
   // 眺台：靠崖那一邊兩頭各一根燈柱，跟星台的一樣。中間不放燈，往港口看出去是暗的
   for (const x of [AREA.lowerV.x0 + 0.5, AREA.lowerV.x1 - 0.5]) {
     const z = AREA.lowerV.z1 - 0.55, y = AREA.lowerV.y;

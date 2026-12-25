@@ -155,16 +155,17 @@ function lanternLane(room, shop) {
   const R = rng('haishi:happen:lantern');
   const y0 = shop?.y ?? 9.2, sx = shop?.x ?? 7.5;
   const A = V(sx, y0 + 3.05, -25.35), POLES = [V(sx - 2.4, y0, -19.95), V(sx + 2.4, y0, -19.95)], PH = 2.85, SAG = 0.45, N = 5;
+  const ROPE = 0.26;   // 繩子在燈的中心上面多高：剛好壓在小蓋子上。橫桿、竹竿頂跟著繩子的兩頭走
   const tops = POLES.map((p) => V(p.x, p.y + PH, p.z));
   const along = (j, u, out = new THREE.Vector3()) => out.lerpVectors(A, tops[j], u).setY(A.y + (tops[j].y - A.y) * u - SAG * Math.sin(Math.PI * u));
   const spots = [];
   for (let j = 0; j < 2; j++) for (let i = 1; i <= N; i++) spots.push({ j, i, u: i / (N + 1), p: along(j, i / (N + 1)) });
   // 橫桿、竹竿、繩子（一段一段的細條）、每盞燈的上下蓋
   piece(room, (k) => {
-    k.box(0.08, 0.08, 1.3, WOOD, A.x, A.y + 0.05, A.z - 0.6);
-    k.box(0.05, 0.6, 0.05, DARK, A.x, A.y - 0.25, A.z - 1.2);
+    k.box(0.08, 0.08, 1.3, WOOD, A.x, A.y + ROPE, A.z - 0.6);
+    k.box(0.05, 0.8, 0.05, DARK, A.x, A.y + ROPE - 0.4, A.z - 1.2);
     for (const p of POLES) {
-      k.cyl(0.05, 0.06, PH + 0.4, '#8a8a4a', p.x, p.y + (PH + 0.4) / 2 - 0.4, p.z, {}, 6);
+      k.cyl(0.05, 0.06, PH + 0.8, '#8a8a4a', p.x, p.y + PH / 2, p.z, {}, 6);
       for (let y = 0.6; y < PH; y += 0.55) k.cyl(0.062, 0.062, 0.04, '#6a6a3a', p.x, p.y + y, p.z, {}, 6);
     }
     const a = new THREE.Vector3(), b = new THREE.Vector3();
@@ -173,7 +174,7 @@ function lanternLane(room, shop) {
         along(j, s / 12, a);
         along(j, (s + 1) / 12, b);
         const d = b.clone().sub(a), len = d.length();
-        k.box(0.02, 0.02, len, DARK, (a.x + b.x) / 2, (a.y + b.y) / 2 + 0.3, (a.z + b.z) / 2, { ry: Math.atan2(d.x, d.z), rx: -Math.asin(d.y / len) });
+        k.box(0.02, 0.02, len, DARK, (a.x + b.x) / 2, (a.y + b.y) / 2 + ROPE, (a.z + b.z) / 2, { ry: Math.atan2(d.x, d.z), rx: -Math.asin(d.y / len) });
       }
     }
     for (const { p } of spots) {
@@ -226,7 +227,7 @@ function lanternLane(room, shop) {
       sparks.forEach((g, j) => {
         g.visible = run;
         if (!run) return sparkGlow.set(j, 0);
-        along(j, ramp(t, RUN0, RUN1) * 0.98 + 0.01, g.position).y += 0.3;
+        along(j, ramp(t, RUN0, RUN1) * 0.98 + 0.01, g.position).y += ROPE;
         sparkGlow.p.geometry.attributes.position.setXYZ(j, g.position.x, g.position.y, g.position.z);
         sparkGlow.p.geometry.attributes.position.needsUpdate = true;
         sparkGlow.set(j, 1);

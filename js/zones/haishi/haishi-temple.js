@@ -6,6 +6,7 @@ import { Kit, rng, newBucket } from '../../core/props.js';
 import { bucketObjects, glowPoints } from '../../core/scenery.js';
 import { addRoof } from './eaves.js';
 import { AREA, GRAY, PLASTER, shade } from './haishi-map.js';
+import { FACADE, byStreet } from './haishi-facade.js';
 import { floorBelow } from './haishi-terrain.js';
 import { DOT_GLSL, trackPixelRatio } from '../../core/stardots.js';
 
@@ -138,7 +139,8 @@ export function buildTemple(c) {
   fader.tag(bucket.lit);
   fader.tag(bucket.glow);
   fader.build();
-  const meshes = bucketObjects(bucket, false, floorBelow, true);
+  // 照街切成幾塊，鏡頭外的不畫（haishi-facade.js 的 byStreet；?facade=0 是原本整座一塊）
+  const meshes = (FACADE ? byStreet(bucket) : [bucket]).flatMap((b) => bucketObjects(b, false, floorBelow, true));
   for (const o of meshes) {
     if (o.isMesh) o.material = fader.patch(o.material);
     group.add(o);

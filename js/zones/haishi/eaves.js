@@ -61,6 +61,7 @@ export function roofGeo(W, D, H, o = {}) {
 
 // 屋頂加上屋脊：放到 k 裡，x、y、z 是屋簷下緣的中心，ry 只用 0 或 π/2（屋脊沿 x 或沿 z）
 export function addRoof(k, x, y, z, W, D, H, o = {}) {
+  if (k.ghost) return;   // 只要格局、不做零件（haishi-facade.js 的 Ghost）
   const ry = o.ry || 0, c = Math.cos(ry), s = Math.sin(ry);
   const at = (lx, lz) => [x + lx * c + lz * s, z - lx * s + lz * c];
   k.add(roofGeo(W, D, H, o), null, x, y, z, { ry, ao: false });

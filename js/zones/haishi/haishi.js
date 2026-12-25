@@ -17,6 +17,8 @@ import { AREA, AREAS, CARTS, DARK, GRAY, LAMP, LAMP_HI, MARGIN, PLACES, SEA, SHO
 import { areaAt, heightIn, terrain } from './haishi-terrain.js';
 import { buildSky } from './haishi-sky.js';
 import { buildStreets, houseKit } from './haishi-houses.js';
+import { droop } from './haishi-strings.js';
+import { GROW, buildGrown } from './haishi-grown.js';
 import { buildGround } from './haishi-ground.js';
 import { buildHarbor } from './haishi-harbor.js';
 import { buildBoats } from './haishi-boats.js';
@@ -30,8 +32,8 @@ export { SHOPS, CARTS } from './haishi-map.js';
 export function buildHaishi(scene, { coarse = false } = {}) {
   const R = rng('haishi'), k = new Kit(R), bucket = newBucket();
   // 亂數一路接著抽，前面多抽少抽一次，後面的房子就整排換樣子。拆改過的地方之後用 R.at 跳回改之前抽到的位置，
-  // 其他地方才跟原本一模一樣。數字是改之前量的：下街崖邊那排房子蓋完、工坊街東頭那間房子蓋完、星台中間那間房子蓋完、欄杆圍完
-  const SEEK = { cliff: 2945, darkroom: 3126, press: 2568, rails: 4434 };
+  // 其他地方才跟原本一模一樣。數字是改之前量的：下街崖邊那排房子蓋完、工坊街東頭那間房子蓋完、星台中間那間房子蓋完、欄杆圍完、街上的燈籠串拉完
+  const SEEK = { cliff: 2945, darkroom: 3126, press: 2568, rails: 4434, strings: 3373 };
   const group = new THREE.Group(), obstacles = [], solids = [], rails = [];
   const doors = [];   // 住家的門口（世界座標），路人從這裡進出
   const farLamps = [];   // 上星廟那條路的燈：遠遠看是一串會閃的小點（glowPoints 的 far）
@@ -50,21 +52,26 @@ export function buildHaishi(scene, { coarse = false } = {}) {
 
   // ---------- 燈籠、欄杆 ----------
   // 燈籠、灌木、小花數量多，都用二十面的多面體：燈籠不打光看不出稜角，灌木本來就是有稜角的畫風
+  const hung = [];   // 街上、石階邊的燈籠掛在哪（房子自己的不算），側牆開窗時讓開
   const lantern = (kk, x, y, z, s = 1, color = LAMP, hi = LAMP_HI) => {
+    if (kk === k) hung.push([x, y, z]);
     const hang = [x, y + 0.3 * s, z];   // 掛點在頂上的小蓋子，整顆照這點晃（fade.js 的 sway）
     kk.cyl(0.07 * s, 0.09 * s, 0.06 * s, DARK, x, y + 0.27 * s, z, { hang }, 6);
     kk.rock(0.22 * s, color, x, y, z, { glow: true, sy: 1.25, color2: hi, hang });
     kk.cyl(0.08 * s, 0.06 * s, 0.05 * s, DARK, x, y - 0.29 * s, z, { hang }, 6);
     kk.light(x, y, z, '#ff8a50', 0.9 * s);
   };
-  // 一串燈籠：從 a 拉到 b，中間微微下垂。大多是紅的，偶爾夾一顆黃的、白的
+  // 一串燈籠：從 a 拉到 b，大多是紅的，偶爾夾一顆黃的、白的。繩子中間往下垂 sag，燈的小蓋子剛好掛在繩上；
+  // 兩頭的高度沒給就是 y + 0.3。綁在哪在 haishi-strings.js
   const STRING = [[LAMP, LAMP_HI], [LAMP, LAMP_HI], ['#ffa020', '#ffe080'], [LAMP, LAMP_HI], ['#f0d8b0', '#fff4e0']];
-  const string = (ax, az, bx, bz, y, step = 2.2) => {
+  const string = (ax, az, bx, bz, y, step = 2.2, { ya = y + 0.3, yb = y + 0.3, sag } = {}) => {
     const len = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(len / step));
-    k.box(len, 0.02, 0.02, DARK, (ax + bx) / 2, y + 0.3, (az + bz) / 2, { ry: -Math.atan2(bz - az, bx - ax) });
+    const drop = sag ?? droop(len), hy = (t) => ya + (yb - ya) * t - Math.sin(t * Math.PI) * drop;
+    const m = Math.max(4, Math.round(len / 0.7)), pts = Array.from({ length: m + 1 }, (_, i) => new THREE.Vector3(ax + ((bx - ax) * i) / m, hy(i / m), az + ((bz - az) * i) / m));
+    k.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), m, 0.012, 3), DARK, 0, 0, 0, { ao: false });
     for (let i = 1; i < n; i++) {
       const t = i / n, [c, hi] = STRING[Math.floor(R() * STRING.length)], px = ax + (bx - ax) * t, pz = az + (bz - az) * t;
-      lantern(k, px, y - Math.sin(t * Math.PI) * 0.35, pz, 0.85, c, hi);
+      lantern(k, px, hy(t) - 0.255, pz, 0.85, c, hi);
       // 隔一盞在石板上照出一圈暖光；石階上不放，平的光圈貼不住一階一階的地面
       const a = areaAt(px, pz);
       if (i % 2 && a?.y != null) k.pool(px, a.y, pz, 1.5, '#ffa060', 0.2);
@@ -183,7 +190,7 @@ export function buildHaishi(scene, { coarse = false } = {}) {
     }
   };
 
-  const { house, frontage, tower, darkroom, signs, flatAt, streetOf, noren, lattice } = houseKit({ R, pick, STONES, OCHRE, coarse, lantern, solid, fader, wbox, bucket, doors, LEAF, BAMBOO, groundUnder, obstacles, group });
+  const { house, homes, frontage, tower, darkroom, signs, flatAt, streetOf, noren, lattice } = houseKit({ R, pick, STONES, OCHRE, coarse, lantern, hung, solid, fader, wbox, bucket, doors, LEAF, BAMBOO, groundUnder, obstacles, group });
 
   const { pave } = buildGround({ k, rail, flatAt, groundUnder, solid, farLamps, STRING, lantern, pick, R, obstacles, group, fader, bucket });
 
@@ -197,6 +204,9 @@ export function buildHaishi(scene, { coarse = false } = {}) {
 
   // 山路半途的茅房：自己一串亂數，門和月牙的燈每一幀照時間動
   const latrine = buildLatrine({ bucket, signs, lantern, obstacles, group });
+
+  // 後來加蓋的過街樓、吊樓、曬台：只架在房子上，不碰地面
+  if (GROW) buildGrown({ homes, fader, bucket, lantern, coarse });
 
   const { meshes, gate } = buildTemple({ k, bucket, fader, group, signs, farLamps, obstacles, solid });
   const { sea, env, sky, field, dome, moon, towerSize, seaFog, far, towerColor, TOWER_RGB } = buildSky({ group, bucket, coarse, shimmerMore, inArea });
