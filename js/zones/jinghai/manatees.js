@@ -4,6 +4,7 @@
 // 同一套打扮合成一個網格，用 InstancedMesh 一次畫一群；臉是一張圖集，每隻抽一格。
 // 位置只看時間算（路線上一段一段的走和停），一開場每隻就已經在半路上，同一條路線的各自錯開，看不出起點。
 // 海牛人不擋路，跟海市的路人一樣，玩家走過去會穿過去
+// 每次畫之前照那個鏡頭挑（cull）：鏡頭外的不畫，畫面上小於 FAR_PX 的換少很多面的版本（打扮照同一份 OUTFITS，零件換粗的）
 import * as THREE from 'three';
 import { Kit, rng, mergeBucket } from '../../core/props.js';
 import { footShadow } from '../../core/footshadow.js';
@@ -13,6 +14,12 @@ import { timeline, at } from '../../npc/timeline.js';
 const SKIN = '#91abb0', INK = '#2a2722', TONGUE = '#d98a85', BLUSH = '#e8a59c', MOUTH = '#5b2b2b';
 // 身體一圈切幾刀（平滑著色，16 刀看起來就是圓的）。手機 12 刀：一隻少約兩百面，月球一百多隻加起來省一成（buildManatees 照 coarse 設）
 let SEG = 16;
+// 遠的版本：FAR 開著時同一套零件用粗的做，面數剩四分之一左右。身高在畫面上不到 FAR_PX 個像素時換上去，兩種的輪廓差不到一個像素。
+// 照像素不照距離：望遠拍過去、照片印得大，遠的那隻一樣是完整的
+let FAR = false;
+const FAR_PX = 64, FAR_SEG = 8;
+const FAR_PROFILE = PROFILE.filter(([y]) => ![0.3, 0.52, 0.71, 0.95, 1.15, 1.3].includes(y));
+const TALL = 1.31, REACH = 1.05;        // 站著多高；從身體中間算起手舉起來搆得到多遠（在不在鏡頭裡照這個算）
 const NECK = 0.78;                      // 衣服的領口：再上去是頭，臉在正面上半
 const FACE = { y: 1.0, h: 0.42, w: 0.56 };
 // 臉的圖集：8 張臉 × 4 個表情（平常、閉眼、說話、笑），一欄一張臉、一列一個表情。原稿一格 320×256，桌機縮成 3/4、手機 1/2
@@ -27,14 +34,20 @@ const REST = 0.16;                      // 手平常往外張一點，才不會�
 const v2 = (r, y) => new THREE.Vector2(r, y);
 // 輪廓由下往上排，面才朝外（衣服才包得在身體外面）
 function bean(k, c) {
+  if (FAR) {
+    // 0.15 到領口都包在衣服裡，遠的只做底和領口以上
+    k.add(new THREE.LatheGeometry(FAR_PROFILE.slice(0, 2).map(([y, r]) => v2(r, y)), FAR_SEG), c, 0, 0, 0, { sz: DEPTH });
+    k.add(new THREE.LatheGeometry(FAR_PROFILE.filter(([y]) => y > 0.6).map(([y, r]) => v2(r, y)), FAR_SEG), c, 0, 0, 0, { sz: DEPTH });
+    return;
+  }
   k.add(new THREE.LatheGeometry(PROFILE.map(([y, r]) => v2(r, y)), SEG), c, 0, 0, 0, { sz: DEPTH });
 }
 // 沿著身體輪廓包一圈布：從 y0 到 y1，比身體胖 d。phi 給了就只包那一段角度（[起點, 多長]，0 是正前方）：圍裙、敞開的外套
 function band(k, y0, y1, d, c, phi = null) {
-  const ys = [y0, ...PROFILE.map(([y]) => y).filter((y) => y > y0 + 0.01 && y < y1 - 0.01), y1];
+  const ys = [y0, ...(FAR ? FAR_PROFILE : PROFILE).map(([y]) => y).filter((y) => y > y0 + 0.01 && y < y1 - 0.01), y1];
   const pts = ys.map((y) => v2(radiusAt(y) + d, y));
   // 只包一段的（敞開的外套、圍裙）頂點跟底下整圈的對不齊，照 16 刀的密度切：手機 12 刀時弦凹得深，底下那層會從縫裡露出一條條白線
-  k.add(phi ? new THREE.LatheGeometry(pts, Math.max(6, Math.ceil((phi[1] / (Math.PI * 2)) * 16)), phi[0], phi[1]) : new THREE.LatheGeometry(pts, SEG), c, 0, 0, 0, { sz: DEPTH });
+  k.add(phi ? new THREE.LatheGeometry(pts, Math.max(6, Math.ceil((phi[1] / (Math.PI * 2)) * 16)), phi[0], phi[1]) : new THREE.LatheGeometry(pts, FAR ? FAR_SEG : SEG), c, 0, 0, 0, { sz: DEPTH });
 }
 // 身體正面 (x, y) 那一點：貼著弧面的深度和角度，小零件（領帶、識別證、徽章）照這個轉
 function surf(x, y, d) {
@@ -46,21 +59,33 @@ function surf(x, y, d) {
   return { z, ry: Math.atan2(x / (r * r), z / (r * DEPTH) ** 2), rx: Math.atan2(zAt(y + 0.02) - zAt(y - 0.02), 0.04) };
 }
 function onFront(k, geo, c, x, y, d = 0.022, o = {}) {
+  if (!geo) return;   // 遠的版本省掉的小零件
   const s = surf(x, y, d);
   k.add(geo, c, x, y, s.z, { ...o, rx: s.rx + (o.rx || 0), ry: s.ry });
 }
-const flat = (w, h) => new THREE.BoxGeometry(w, h, 0.008);
-const disc = (r) => new THREE.CylinderGeometry(r, r, 0.008, 10).rotateX(Math.PI / 2);
+// 遠的：只剩正面那一片，細到不滿一個像素的不做（null）
+const flat = (w, h) => (!FAR ? new THREE.BoxGeometry(w, h, 0.008) : Math.min(w, h) < 0.02 ? null : new THREE.PlaneGeometry(w, h));
+const disc = (r) => (!FAR ? new THREE.CylinderGeometry(r, r, 0.008, 10).rotateX(Math.PI / 2) : r < 0.016 ? null : new THREE.CircleGeometry(r, 6));
+const sides = (n) => (FAR ? 6 : n);     // 帽子一圈幾邊
+const neckRing = (k, d, t, c) => k.add(new THREE.TorusGeometry(radiusAt(NECK) + d, t, FAR ? 3 : 5, FAR ? 8 : 12), c, 0, NECK + 0.01, 0, { rx: Math.PI / 2, sy: DEPTH });
 // 手是海牛的鰭：一截袖子，下面扁扁的鰭垂到腰下（不畫指甲）。腳是短胖的圓塊。
 // 手腳各自標上 part（1、2 是 x 負、正那邊的手，3、4 是腳），著色器才知道繞哪個關節轉
+// 遠的鰭和腳用二十面的：比較瘦，放大一點補回來；法線朝外，不然一面一面的亮暗很碎，走近換成完整的會閃一下
+function lump(r) {
+  if (!FAR) return new THREE.IcosahedronGeometry(r, 1);
+  const g = new THREE.IcosahedronGeometry(r * 1.08, 0);
+  g.attributes.normal.copy(g.attributes.position);
+  g.normalizeNormals();
+  return g;
+}
 function limbs(k, arm, leg) {
   for (const s of [-1, 1]) {
     const x = s * SHOULDER[0];
     part(k, s < 0 ? 1 : 2, () => {
-      k.add(new THREE.CapsuleGeometry(0.07, 0.16, 2, 6), arm, x, SHOULDER[1] - 0.13, 0);
-      k.add(new THREE.IcosahedronGeometry(0.1, 1), SKIN, x, 0.47, 0.01, { sx: 0.5, sy: 1.25, sz: 0.85 });
+      k.add(FAR ? new THREE.CapsuleGeometry(0.073, 0.16, 1, 5) : new THREE.CapsuleGeometry(0.07, 0.16, 2, 6), arm, x, SHOULDER[1] - 0.13, 0);
+      k.add(lump(0.1), SKIN, x, 0.47, 0.01, { sx: 0.5, sy: 1.25, sz: 0.85 });
     });
-    part(k, s < 0 ? 3 : 4, () => k.add(new THREE.IcosahedronGeometry(0.12, 1), leg, s * HIP[0], 0.1, HIP[2], { sy: 0.85, sz: 1.1 }));
+    part(k, s < 0 ? 3 : 4, () => k.add(lump(0.12), leg, s * HIP[0], 0.1, HIP[2], { sy: 0.85, sz: 1.1 }));
   }
 }
 function part(k, id, fn) {
@@ -82,8 +107,8 @@ function badge(k, strap, stripe) {
   onFront(k, flat(0.08, 0.02), stripe, 0.13, NECK - 0.15, 0.036);
 }
 function cap(k, c, brim = true) {
-  k.cyl(0.22, 0.25, 0.09, c, 0, 1.265, 0, { sz: DEPTH * 1.1 }, 10);
-  k.cyl(0.2, 0.22, 0.03, c, 0, 1.32, 0, { sz: DEPTH * 1.1 }, 10);
+  k.cyl(0.22, 0.25, 0.09, c, 0, 1.265, 0, { sz: DEPTH * 1.1 }, sides(10));
+  k.cyl(0.2, 0.22, 0.03, c, 0, 1.32, 0, { sz: DEPTH * 1.1 }, sides(10));
   if (brim) k.box(0.26, 0.016, 0.12, '#22252c', 0, 1.23, 0.25 * DEPTH * 1.1 + 0.02);
 }
 
@@ -122,7 +147,7 @@ const OUTFITS = {
     band(k, 0.12, 0.72, 0.03, '#e6e2d6', [-0.9, 1.8]);
     limbs(k, '#f2f0ea', '#5a5d66');
     onFront(k, flat(0.16, 0.04), '#c0453a', 0, NECK - 0.02, 0.034);
-    k.cyl(0.19, 0.17, 0.2, '#f4f2ec', 0, 1.36, 0, { sz: DEPTH * 1.15 }, 10);
+    k.cyl(0.19, 0.17, 0.2, '#f4f2ec', 0, 1.36, 0, { sz: DEPTH * 1.15 }, sides(10));
     k.add(new THREE.IcosahedronGeometry(0.23, 1), '#f7f5ef', 0, 1.51, 0, { sy: 0.55, sz: DEPTH * 1.2 });
   },
   // 接待和警衛：深藍外套、金釦子、白領，大盤帽
@@ -142,7 +167,7 @@ const OUTFITS = {
     band(k, 0.15, NECK, 0.03, '#eeede7');
     band(k, 0.4, 0.47, 0.04, '#d3d0c8');
     limbs(k, '#eeede7', '#e2e0d9');
-    k.torus(radiusAt(NECK) + 0.035, 0.026, Math.PI * 2, '#b9c0c7', 0, NECK + 0.01, 0, { rx: Math.PI / 2, sy: DEPTH });
+    neckRing(k, 0.035, 0.026, '#b9c0c7');
     onFront(k, new THREE.BoxGeometry(0.16, 0.1, 0.05), '#b4bac1', 0, 0.58, 0.05);
     for (const [x, c] of [[-0.04, '#c0453a'], [0.04, '#3d6fa8']]) onFront(k, disc(0.014), c, x, 0.6, 0.08);
     const bz = -radiusAt(0.62) * DEPTH - 0.09;
@@ -159,7 +184,7 @@ const OUTFITS = {
     limbs(k, '#4a3027', '#3a2a22');
     collar(k, '#f6ecd6');
     onFront(k, disc(0.035), '#e8b13a', 0.13, 0.66, 0.03);
-    k.cyl(0.235, 0.25, 0.07, '#f6ecd6', 0, 1.25, 0, { sz: DEPTH * 1.1 }, 10);
+    k.cyl(0.235, 0.25, 0.07, '#f6ecd6', 0, 1.25, 0, { sz: DEPTH * 1.1 }, sides(10));
     k.box(0.3, 0.016, 0.16, '#f6ecd6', 0, 1.22, 0.25 * DEPTH * 1.1 + 0.04);
   },
   // 相機店「灰球朋友旗艦店」的店員（jinghai-camshop.js）：奶油白上衣、胸前一道片盒紅、霧銀長褲、紅帶子的識別證
@@ -187,7 +212,7 @@ const OUTFITS = {
     band(k, 0.15, 0.42, 0.012, '#e3d6bb');
     band(k, 0.4, NECK, 0.022, '#4f8a87');
     limbs(k, '#4f8a87', '#e3d6bb');
-    k.torus(radiusAt(NECK) + 0.04, 0.045, Math.PI * 2, '#b5603f', 0, NECK + 0.01, 0, { rx: Math.PI / 2, sy: DEPTH });
+    neckRing(k, 0.04, 0.045, '#b5603f');
     onFront(k, flat(0.07, 0.2), '#b5603f', 0.09, NECK - 0.14, 0.06, { rz: 0.15 });
   },
   // 便服：紅磚色毛衣、牛仔褲、毛線帽
@@ -223,8 +248,8 @@ const OUTFITS = {
     limbs(k, '#8a8478', '#4b4a46');
     onFront(k, new THREE.BoxGeometry(0.08, 0.1, 0.05), '#5a4634', 0.17, 0.38, 0.05);
     onFront(k, new THREE.BoxGeometry(0.03, 0.12, 0.03), '#9aa1a8', -0.15, 0.4, 0.06);
-    k.add(new THREE.SphereGeometry(0.25, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), '#e2b13a', 0, 1.23, 0, { sy: 0.7, sz: DEPTH * 1.12 });
-    k.cyl(0.27, 0.27, 0.02, '#e2b13a', 0, 1.23, 0.02, { sz: DEPTH * 1.2 }, 12);
+    k.add(FAR ? new THREE.SphereGeometry(0.25, 8, 3, 0, Math.PI * 2, 0, Math.PI / 2) : new THREE.SphereGeometry(0.25, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), '#e2b13a', 0, 1.23, 0, { sy: 0.7, sz: DEPTH * 1.12 });
+    k.cyl(0.27, 0.27, 0.02, '#e2b13a', 0, 1.23, 0.02, { sz: DEPTH * 1.2 }, FAR ? 8 : 12);
   },
 };
 
@@ -266,9 +291,11 @@ function bagModel(k) {
   k.box(0.202, 0.05, 0.092, '#3d6fa8', 0, 0.17, 0);
   k.torus(0.05, 0.008, Math.PI, '#3d6fa8', 0, 0.24, 0);
 }
-function geometry(fn) {
+function geometry(fn, far = false) {
   const k = new Kit(null);
+  FAR = far;
   fn(k);
+  FAR = false;
   for (const g of k.lit) g.setAttribute('aPart', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(g.userData.part || 0), 1));
   return mergeBucket(k.lit, true);
 }
@@ -703,6 +730,8 @@ export function buildManatees(scene, { shadowTex, plan, coarse = false, ambience
     a.eatT = 4.5 + frac(a.seed * 3.77) * 2;
     a.fidT = 9 + frac(a.seed * 2.93) * 6;
     a.waved = -99;
+    a.m = new Float32Array(16);   // 這一幀擺在哪；角度在 a.pose、表情在 a.expr，cull 從這裡拿
+    a.expr = 0;
     agents.push(a);
   };
   // drive：坐在車上走（vehicle 是車的模型，seat 是椅面多高）；meal：端的是速食店的餐盤
@@ -732,20 +761,23 @@ export function buildManatees(scene, { shadowTex, plan, coarse = false, ambience
   const byOutfit = new Map();
   for (const a of agents) {
     if (!byOutfit.has(a.outfit)) byOutfit.set(a.outfit, []);
-    a.slot = byOutfit.get(a.outfit).push(a) - 1;
+    byOutfit.get(a.outfit).push(a);
   }
+  // 完整的（near）和遠的（far）各一個，兩個都放得下全部；每次畫之前 cull 把這個鏡頭要畫的依序填進去，count 是填了幾隻
   const bodies = new Map();
   const tmpC = new THREE.Color();
-  for (const [name, list] of byOutfit) {
-    const geo = geometry(OUTFITS[name]);
-    const m = new THREE.InstancedMesh(geo, mat, list.length);
-    m.userData.pose = poseAttrs(geo, list.length, true);
+  const body = (name, n, far) => {
+    const geo = geometry(OUTFITS[name], far);
+    const m = new THREE.InstancedMesh(geo, mat, n);
+    m.userData.pose = poseAttrs(geo, n, true);
     m.frustumCulled = false;
     m.receiveShadow = true;
-    list.forEach((a, i) => m.setColorAt(i, tmpC.setScalar(a.tint)));
-    bodies.set(name, m);
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    for (let i = 0; i < n; i++) m.setColorAt(i, tmpC.setScalar(1));
     group.add(m);
-  }
+    return m;
+  };
+  for (const [name, list] of byOutfit) bodies.set(name, { near: body(name, list.length, false), far: body(name, list.length, true) });
   // 臉：全部一個，每隻從圖集抽一格（aCell：哪張臉、哪個表情），著色器裡把貼圖座標移過去；跟著上半身彎
   const fgeo = faceGeo();
   const cells = new THREE.InstancedBufferAttribute(new Float32Array(agents.length * 2), 2);
@@ -773,8 +805,12 @@ export function buildManatees(scene, { shadowTex, plan, coarse = false, ambience
     const list = agents.filter(test);
     if (!list.length) return;
     const m = new THREE.InstancedMesh(geometry(fn), things, list.length);
+    m.geometry.computeBoundingSphere();
+    m.userData.all = new Float32Array(list.length * 16);   // 每一份這一幀擺在哪，沒拿的時候是 0；cull 挑著填進網格
+    m.userData.r = m.geometry.boundingSphere.center.length() + m.geometry.boundingSphere.radius;
     m.frustumCulled = false;
     m.receiveShadow = true;
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     list.forEach((a, i) => { a[key] = { m, i }; });
     group.add(m);
     extras.push(m);
@@ -790,17 +826,86 @@ export function buildManatees(scene, { shadowTex, plan, coarse = false, ambience
   scene.add(group);
 
   const s = {}, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), p = new THREE.Vector3(), sc = new THREE.Vector3();
-  const zero = new THREE.Matrix4().makeScale(0, 0, 0), held = new THREE.Matrix4(), off = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1);
+  const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+  const place = (h, m) => m.toArray(h.m.userData.all, h.i * 16);
+  const held = new THREE.Matrix4(), off = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1);
   const hand = new THREE.Matrix4(), rot = new THREE.Matrix4();
   let time = 0;
+
+  // 照這個鏡頭挑：鏡頭外的不填，小的填進遠的版本。主畫面、取景、照片、廣角變形前那一張各用自己的鏡頭和畫布大小，
+  // 所以掛在 scene.onBeforeRender（每次 render 都叫，在收集要畫的東西和上傳之前）。同一刻同一個鏡頭再畫一次就不重算
+  const vp = new THREE.Matrix4(), frustum = new THREE.Frustum(), ball = new THREE.Sphere(), size = new THREE.Vector2();
+  const last = new Float64Array(18);
+  let tick = 0, warm = false;
+  const cull = (renderer, camera, target) => {
+    const H = target ? target.height : renderer.getDrawingBufferSize(size).y, v = vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements;
+    let same = last[16] === H && last[17] === tick;
+    for (let k = 0; k < 16; k++) if (last[k] !== v[k]) { same = false; last[k] = v[k]; }
+    if (same) return;
+    last[16] = H;
+    last[17] = tick;
+    frustum.setFromProjectionMatrix(vp);
+    const px = Math.abs(camera.projectionMatrix.elements[5]) * H * 0.5 * TALL;
+    for (const b of bodies.values()) b.near.count = b.far.count = 0;
+    faces.count = 0;
+    for (const a of agents) {
+      const e = a.m, x = e[12], y = e[13] + TALL * 0.5 * a.scale, z = e[14];
+      ball.center.set(x, y, z);
+      ball.radius = REACH * a.scale;
+      if (!frustum.intersectsSphere(ball)) continue;
+      const deep = v[3] * x + v[7] * y + v[11] * z + v[15];
+      const b = bodies.get(a.outfit), m = deep > 0 && (px * a.scale) / deep < api.farPx ? b.far : b.near;
+      const i = m.count++, f = faces.count++, g = a.pose, P = m.userData.pose, B = P.body.array, A = P.arms.array, F = facePose.body.array;
+      m.instanceMatrix.array.set(e, i * 16);
+      m.instanceColor.array.fill(a.tint, i * 3, i * 3 + 3);
+      A[i * 4] = g[0]; A[i * 4 + 1] = g[1]; A[i * 4 + 2] = g[2]; A[i * 4 + 3] = g[3];
+      P.legs.array[i * 2] = g[7]; P.legs.array[i * 2 + 1] = g[8];
+      B[i * 3] = F[f * 3] = g[4]; B[i * 3 + 1] = F[f * 3 + 1] = g[5]; B[i * 3 + 2] = F[f * 3 + 2] = g[6];
+      faces.instanceMatrix.array.set(e, f * 16);
+      cells.array[f * 2] = a.cell;
+      cells.array[f * 2 + 1] = ROWS - 1 - a.expr;
+    }
+    for (const m of extras) {
+      const { all, r } = m.userData, out = m.instanceMatrix.array;
+      m.count = 0;
+      for (let j = 0; j < all.length; j += 16) {
+        if (!all[j] && !all[j + 1] && !all[j + 2]) continue;   // 沒拿著（縮成 0）
+        ball.center.set(all[j + 12], all[j + 13], all[j + 14]);
+        ball.radius = r;
+        if (!frustum.intersectsSphere(ball)) continue;
+        const o = m.count++ * 16;
+        for (let k = 0; k < 16; k++) out[o + k] = all[j + k];
+      }
+      m.instanceMatrix.needsUpdate = true;
+    }
+    for (const { near, far } of bodies.values()) for (const m of [near, far]) {
+      m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true;
+      for (const at of Object.values(m.userData.pose)) at.needsUpdate = true;
+    }
+    faces.instanceMatrix.needsUpdate = facePose.body.needsUpdate = cells.needsUpdate = true;
+    // 一隻都沒有的整個不畫。第一次例外：每個網格都留一份縮成 0 的，先送進顯示卡，之後第一次有人走進畫面才不會頓
+    for (const m of all) {
+      if (!warm && !m.count) { zero.toArray(m.instanceMatrix.array, 0); m.count = 1; }
+      m.visible = m.count > 0;
+    }
+    warm = true;
+  };
+  const all = [...[...bodies.values()].flatMap((b) => [b.near, b.far]), faces, ...extras];
+  const before = scene.onBeforeRender;
+  scene.onBeforeRender = function (renderer, sc, camera, target) {
+    before.apply(this, arguments);
+    if (group.visible && group.layers.test(camera.layers)) cull(renderer, camera, target);   // 腳下影子圖的鏡頭只看影子那一層，影子不挑
+  };
   const api = {
     hidden: false,
     list: null,
+    farPx: FAR_PX,   // 測試時改：0 全部完整、很大全部用遠的
     onPick: null,   // (x, z) → 拿起餐盤時放上去的東西（userData.k 是縮放）或 null；區域接上（zone-jinghai.js）
     update(dt, player) {
       group.visible = !this.hidden;
       if (this.hidden) return;
       time += dt;
+      tick++;
       const P = player?.pos, hum = P && ambience && indoorness ? { amount: 0, closest: 0, sx: 0, sz: 0, voices: [] } : null;
       const K = 1 - Math.exp(-dt * 14);
       for (let i = 0; i < agents.length; i++) {
@@ -874,13 +979,7 @@ export function buildManatees(scene, { shadowTex, plan, coarse = false, ambience
         const g = a.pose || (a.pose = Q.slice());
         for (let k = 0; k < g.length; k++) g[k] += (Q[k] - g[k]) * (a.posed ? K : 1);
         a.posed = true;
-        const pm = bodies.get(a.outfit).userData.pose;
-        pm.arms.array.set([g[0], g[1], g[2], g[3]], a.slot * 4);
-        pm.body.array.set([g[4], g[5], g[6]], a.slot * 3);
-        pm.legs.array.set([g[7], g[8]], a.slot * 2);
-        facePose.body.array.set([g[4], g[5], g[6]], i * 3);
-        cells.array[i * 2] = a.cell;
-        cells.array[i * 2 + 1] = ROWS - 1 - Q.expr;
+        a.expr = Q.expr;
 
         const sq = g[9], y = s.y + bob + (s.sit ? (s.seat ?? a.seat ?? SEAT) - BOTTOM * a.scale : 0);
         p.set(s.x, y, s.z);
@@ -888,13 +987,12 @@ export function buildManatees(scene, { shadowTex, plan, coarse = false, ambience
         q.setFromEuler(e);
         sc.set(a.scale * (1 + sq * 0.5), a.scale * (1 + breath - sq), a.scale * (1 + sq * 0.5));
         m4.compose(p, q, sc);
-        bodies.get(a.outfit).setMatrixAt(a.slot, m4);
-        faces.setMatrixAt(i, m4);
+        m4.toArray(a.m);
         // 鏟子：握在 x 正那隻鰭的尖端，跟著手前後甩；手在平常工作的角度時鏟面是平的
-        if (a.tool && a.still.noTool) a.tool.m.setMatrixAt(a.tool.i, zero);
+        if (a.tool && a.still.noTool) place(a.tool, zero);
         else if (a.tool) {
           hand.makeTranslation(SHOULDER[0], SHOULDER[1], 0).multiply(rot.makeRotationX(-g[2])).multiply(off.makeTranslation(0, -0.42, 0.06)).multiply(rot.makeRotationX(0.95));
-          a.tool.m.setMatrixAt(a.tool.i, held.multiplyMatrices(m4, hand));
+          place(a.tool, held.multiplyMatrices(m4, hand));
         }
         // 車：駕駛坐右邊那張椅子，車的中心在駕駛的左前方一點
         if (a.car) {
@@ -902,7 +1000,7 @@ export function buildManatees(scene, { shadowTex, plan, coarse = false, ambience
           q.setFromEuler(e);
           p.set(0.38, 0, 0.35).applyQuaternion(q);
           p.x += s.x; p.y = s.y; p.z += s.z;
-          a.car.m.setMatrixAt(a.car.i, held.compose(p, q, one));
+          place(a.car, held.compose(p, q, one));
         }
         p.set(s.x, s.y + 0.012, s.z);
         q.identity();
@@ -910,7 +1008,6 @@ export function buildManatees(scene, { shadowTex, plan, coarse = false, ambience
         m4.compose(p, q, sc);
         shadows.setMatrixAt(i, m4);
         if (a.tray) {
-          const { m, i: ti } = a.tray;
           let on = true;
           if (carry === 'tray') {
             // 兩隻鰭往前托著
@@ -937,8 +1034,8 @@ export function buildManatees(scene, { shadowTex, plan, coarse = false, ambience
           }
           // 上面放了玩家那顆的，餐盤換成沒有漢堡的那一份
           const bare = on && a.carryObj && a.bare;
-          m.setMatrixAt(ti, on && !bare ? m4 : zero);
-          if (a.bare) a.bare.m.setMatrixAt(a.bare.i, bare ? m4 : zero);
+          place(a.tray, on && !bare ? m4 : zero);
+          if (a.bare) place(a.bare, bare ? m4 : zero);
           const co = a.carryObj;
           if (co && (carry === 'tray' || carry === 'table')) {
             const bite = carry === 'table' && s.since != null ? Math.floor(Math.min(0.99, s.since / (s.since + s.left)) * 3) : 0;
@@ -954,14 +1051,14 @@ export function buildManatees(scene, { shadowTex, plan, coarse = false, ambience
         // 紙袋提在 x 正那邊，跟著走路晃
         for (const [h, kind] of [[a.bag, 'bag'], [a.togo, 'togo']]) {
           if (!h) continue;
-          if (carry !== kind) { h.m.setMatrixAt(h.i, zero); continue; }
+          if (carry !== kind) { place(h, zero); continue; }
           e.set(0, a.heading, roll * 0.5);
           q.setFromEuler(e);
           p.set(s.x, y, s.z);
           sc.setScalar(a.scale);
           held.compose(p, q, sc);
           off.makeTranslation(0.47, 0.2, 0.05);
-          h.m.setMatrixAt(h.i, m4.multiplyMatrices(held, off));
+          place(h, m4.multiplyMatrices(held, off));
         }
       }
       // 區域自己的小動畫（速食店的肉排、炸籃）跟海牛人用同一個時鐘，廚師的手才對得上
@@ -972,15 +1069,7 @@ export function buildManatees(scene, { shadowTex, plan, coarse = false, ambience
         for (const v of hum.voices) v.k *= k / QUIET;
         ambience.murmur(a * k, hum.closest * k, a ? hum.sx / a : 0, a ? hum.sz / a : 0, k > 0.01 ? hum.voices : []);
       }
-      for (const m of bodies.values()) {
-        m.instanceMatrix.needsUpdate = true;
-        for (const at of Object.values(m.userData.pose)) at.needsUpdate = true;
-      }
-      faces.instanceMatrix.needsUpdate = true;
-      facePose.body.needsUpdate = true;
-      cells.needsUpdate = true;
       shadows.instanceMatrix.needsUpdate = true;
-      for (const m of extras) m.instanceMatrix.needsUpdate = true;
     },
   };
   api.update(0);
