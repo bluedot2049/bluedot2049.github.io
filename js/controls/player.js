@@ -1049,6 +1049,7 @@ export class Player {
 
   // 被別的東西抱著走（洞裡被怪物扛走，dongku-watch.js）：跟上船一樣不理會移動、點地面、互動鍵，
   // 位置和高度每幀交給 step(dt, player, focus)（在這一幀的移動之後、擺角色之前），focus.n 是要面向的反方向；putDown() 放下。
+  // focus.eye 是鏡頭看著腳上面多高（平常 0.9；躺著被舉起來的低一點，人才在畫面中間）。
   // focus.down 給一個函式：這時候可以自己下來，按跳、按坐（起）都叫它（樂園的飛車還沒開、站在立牌後面拍照）
   carry(step) {
     this.exitFocus();
@@ -1418,7 +1419,8 @@ export class Player {
     // 直不直看鏡頭的長寬比：每一幀讀 window.innerWidth 會逼瀏覽器先把這一幀改過的介面排好版（手機上很貴）
     // 拉得很近時跟著收，鏡頭才不會跑到角色前面
     const ahead = (this.camera.aspect < 1 ? 1.8 : 0.8) * Math.min(1, this.camDist / 4);
-    outLook.set(this.pos.x - Math.sin(this.camYaw) * ahead, this.pos.y + 0.9, this.pos.z - Math.cos(this.camYaw) * ahead);
+    const eye = this.focus?.eye ?? 0.9;
+    outLook.set(this.pos.x - Math.sin(this.camYaw) * ahead, this.pos.y + eye, this.pos.z - Math.cos(this.camYaw) * ahead);
     const pitch = Math.max(this.camPitch, PITCH_LOW), c = Math.cos(pitch), dist = this.camDist;
     outPos.set(
       outLook.x + Math.sin(this.camYaw) * c * dist,
@@ -1431,7 +1433,7 @@ export class Player {
     // 區域寫了 camWalls 就只躲它（大空間的牆：演唱會大廳、深谷的岩壁），camClip 留給「看不看得到」（attention.js）用
     const clipFn = this.world.camWalls ?? this.world.camClip;
     if (clipFn && !this.world.camFree) {
-      const head = this.headPos.set(this.pos.x, this.pos.y + 1.2, this.pos.z);
+      const head = this.headPos.set(this.pos.x, this.pos.y + eye + 0.3, this.pos.z);
       if (clipFn(head, outPos) < 1) {
         const dx = outPos.x - head.x, dy = outPos.y - head.y, dz = outPos.z - head.z;
         const h = Math.hypot(dx, dz) || 1e-4, len = Math.hypot(h, dy), e0 = Math.atan2(dy, h);
@@ -1591,7 +1593,7 @@ export class Player {
     const d = this.sh.dist, p = this.sh.pitch;
     const fx = -Math.sin(this.sh.yaw), fz = -Math.cos(this.sh.yaw);
     const side = Math.min(1.2, d * slope((port ? 0.12 : 0.24) * asp));
-    const piv = this.headPos.set(this.pos.x - fz * side, this.sh.y + SH_UP, this.pos.z + fx * side);
+    const piv = this.headPos.set(this.pos.x - fz * side, this.sh.y + SH_UP - 0.9 + (this.focus?.eye ?? 0.9), this.pos.z + fx * side);
     const e = Math.max(p, SH_LOW), ce = Math.cos(e);
     outPos.set(piv.x - fx * ce * d, piv.y + Math.sin(e) * d, piv.z - fz * ce * d);
     // 背後是山坡或石台：越肩不往上抬，往肩膀收近。收近要快才不會穿進坡裡，退回去慢慢來，免得一抽一抽

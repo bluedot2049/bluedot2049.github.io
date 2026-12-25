@@ -27,7 +27,7 @@ export const JOBS = [
   },
   {
     id: 'dixia', to: 'dixia', kind: '演唱會', go: '進場',
-    title: '地下室', desc: '月球工廠下班後的龐克場',
+    title: '地下室', desc: '月球工廠下班後的龐克場', flash: true,
     alt: '低矮的地下室，一顆燈泡底下三個雞冠頭的剪影',
     // 低天花板、一顆裸燈泡，底下三個人頭頂著綠、粉、藍的雞冠頭（跟台上那團同三色，dixia-band.js）
     art: `<svg viewBox="0 0 320 180" preserveAspectRatio="xMidYMax slice">
