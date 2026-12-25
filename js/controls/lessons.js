@@ -67,6 +67,11 @@ const L = {
   // 樂園的飛車快照（zones/leyuan/leyuan-snap.js）：下了車說去哪裡拿；之後再坐，開車後說前面有相機，擺不擺表情自己決定
   snapGet: { acts: ['interact'], ms: 6000, text: () => '到出口旁的取照亭　領取車上的照片' },
   snapFace: { acts: ['wheel'], ms: 5000, btn: '#emote-btn', text: (k) => `前面有相機　${say([k === 'touch' ? '點擊發光按鈕' : btn(k, 'wheel', 4), '擺表情'])}` },
+  // 坐在車上可以舉自己的相機（zones/leyuan/leyuan-hold.js）：身上帶著相機，開車後慢慢爬的那一段說
+  rideLens: { acts: ['photo'], ms: 5000, btn: '#photo-btn', text: (k) => `這段開得慢　${say([k === 'touch' ? '點擊發光按鈕' : btn(k, 'photo', 6), '舉相機'])}` },
+  // 站在樂園拍飛車的位置（zones/leyuan/leyuan-chase.js）：身上帶著相機、車快到了；舉起來以後說怎麼跟
+  chaseUp: { acts: ['photo'], ms: 5000, btn: '#photo-btn', text: (k) => `飛車快到了　${say([k === 'touch' ? '點擊發光按鈕' : btn(k, 'photo', 6), '舉相機'])}` },
+  chasePan: { acts: ['shutter'], ms: 6000, text: (k) => `${say([k === 'pad' ? '右搖桿' : k === 'touch' ? '拖曳' : '滑鼠', '跟著車轉'])}　邊轉邊按快門，車是清楚的` },
   // 樂園攝影師的紀念照（zones/leyuan/leyuan-portrait.js）：拍完一張還站在那裡的時候
   poseMore: { acts: ['interact'], ms: 5000, text: (k) => say([k === 'touch' ? '點擊「再拍」' : btn(k, 'interact', -1), '再拍一張'], [k === 'pad' ? '左搖桿' : k === 'touch' ? '搖桿' : wasd(), '離開']) },
   // 洞裡拿到燈以後，跳的那一下改成點燈（zones/dongku/dongku-lamp.js 的 player.jumpAs；手機那顆印章換成「燈」）

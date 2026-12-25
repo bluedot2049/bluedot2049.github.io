@@ -25,6 +25,7 @@ import { buildBig, deckAt, bigBlocks, inMouth } from './leyuan-big.js';
 import { buildRing, ringDeckAt, ringBlocks } from './leyuan-ring.js';
 import { buildMine, mineDeckAt, mineBlocks, inPit, mineFolk, FOLK } from './leyuan-mine.js';
 import { buildTown, castTown } from './leyuan-town.js';
+import { Spots } from './leyuan-spots.js';
 import { Fireworks } from './leyuan-fireworks.js';
 import { Passengers } from './planet-ride.js';
 import { homeOnBall } from './leyuan-egg.js';
@@ -216,6 +217,8 @@ export function buildPlanet(scene, { coarse = false } = {}) {
   const cast = new Cast({ node, shared, hats: HATS, coarse });
   const figures = new Folk(node, material, L.crowd.length + FOLK + L.seats.length + parade.people.length), passengers = new Passengers(node, material, cast), fireworks = new Fireworks(node, coarse), ringRocks = new SkyRing(node, coarse);
   figures.cast = cast;
+  const spots = new Spots({ list: L.town.spots, node, globe, material, trains: [L.big.cars, L.ring.cars] });   // 拍飛車的三個位置
+  spots.people = L.crowd.filter((p) => p.does === 'chase');
   const steam = new Steam({ node, material, M: L.town.organ });
   const miners = Array.from({ length: FOLK }, (_, i) => ({ look: dress(700 + i, 'dawn', i > 3) })), shades = new Shades(node, L.crowd.length + parade.people.length + 12, shadeMaterial(shared));
   // 員工的掃把
@@ -294,6 +297,7 @@ export function buildPlanet(scene, { coarse = false } = {}) {
       A.l = -1.15; A.r = left !== null && !doze ? -2.75 + 0.1 * wave : -1.15; A.yaw = 0; A.pitch = doze ? 0.32 + 0.16 * Math.sin(t * 1.1) : 0.2; A.calm = true;
     }
     else if (land?.live && (p.awe || p.to != null)) { A.yaw = 0; A.pitch = -0.08; A.calm = true; }
+    else if (p.does === 'chase') spots.hands(p, A, t);
     else if (p.keeper) { if (h < 0.3) A.r = -2.5 + 0.3 * wave; else A.l = A.r = -0.75; }
     else if (k > 0.5) { if (p.beat < 5) A.r = -2.6 + 0.3 * wave; if (p.beat < 2) A.l = -2.6 - 0.3 * wave; }
     else if (p.fan) { if (see && p.beat < 6) { A.r = -2.5 + 0.35 * wave; A.yaw = 0; } }
@@ -316,6 +320,7 @@ export function buildPlanet(scene, { coarse = false } = {}) {
     shades.begin();
     world.sound?.begin();
     let nb = 0;
+    spots.place(t * 1000, dt, (d) => d.dot(top) > Math.cos(Math.min(Math.PI, Math.acos(R / (R + h)) + Math.acos(R / (R + 5)))), camera);
     for (const p of L.crowd) {
       let a = p.mid, yaw = (p.face || 0) + (p.off || 0), bob = 0, sway = 0, step = null, see = false;
       const slow = p.leg ? heldFor(p, t) : 0;
@@ -341,11 +346,13 @@ export function buildPlanet(scene, { coarse = false } = {}) {
         p.turnT = t; yaw = p.turn;
         if (k > 0.6 && p.beat < 3.4) bob = 0.09 * Math.abs(Math.sin((t + p.beat) * 4.2));
       }
+      if (p.does === 'chase' && !p.awe) { const o = spots.stance(p, dir, ahead, yaw); yaw = o.yaw; sway = o.sway; bob = o.bob; }
       yaw = beastYaw(p, t, dt, yaw);
       world.sound?.meet(dir, p, step !== null);
-      if (p.up) bob = p.up; else shades.put(globe, dir, p.tall);
+      if (p.up) bob += p.up; else shades.put(globe, dir, p.tall);
       globe.frame(dir, ahead, bob, m4).multiply(RY.makeRotationY(yaw));
       if (p.broom) brooms.setMatrixAt(nb++, m4);
+      if (p.does === 'chase') spots.hold(p, m4);
       m4.multiply(RZ.makeRotationZ(sway)).multiply(S.makeScale(1, p.tall, 1));
       busy(p, t, k, see);
       if (step !== null) { ACT.step = step; ACT.w = 1; ACT.stride = p.stride ??= stride(p.v, p.tall); }
@@ -364,6 +371,7 @@ export function buildPlanet(scene, { coarse = false } = {}) {
     if (local || top.dot(L.mine.dir) > 0.2) { let k = 0; mineFolk(t, !!local, (M, broom) => { const p = miners[k++]; figures.put(M, p.look, 0.2, p, broom ? SWEEP : IDLE); if (broom) brooms.setMatrixAt(nb++, M); }, land?.live?.spot.r ? land.live.t : null); }
     figures.end();
     cast.end();
+    spots.done();
     shades.end();
     brooms.count = nb;
     brooms.instanceMatrix.needsUpdate = true;
@@ -540,7 +548,7 @@ export function buildPlanet(scene, { coarse = false } = {}) {
   globe.stand(dir, ahead);
   const ferry = new BallFerry({ node, globe, shared, M: L.ferry }), exits = [ferry.exit], home = homeOnBall({ node, globe, M: L.town.egg, exits, away: () => !!world.ride?.me });
 
-  const net = new GlobeNet(globe, lift, (id) => !!world.ride?.others.has(id));
+  const net = new GlobeNet(globe, lift, () => world.ride);
   // 白獸站的地方：查整顆球的障礙，不照人在哪（每台算出來的面向要一樣）；月台上不算
   land = new BeastLand({ globe, net, blocked: (d) => blocked(d, L.solids) || lift(d) > 0 });
 
@@ -556,7 +564,7 @@ export function buildPlanet(scene, { coarse = false } = {}) {
     placeAt(x, z) { globe.dirAt(x, z, probe); return places.find((s) => s.dir.dot(probe) > Math.cos(SQUARE / globe.R)) || null; },
     walkable, findWalkable, findPath, groundY, camFloor: (x, z) => globe.surfaceY(x, z),
     setCurrentRoom() {},
-    globe, now, ferry, ride: null, net, way, beastLand: land, shared: { coaster: {}, mole: {}, portrait: {}, strip: {} }, moles, parade, cast: L.crowd, judges: [moles.judge, parade.judge],
+    globe, now, ferry, ride: null, net, way, beastLand: land, shared: { coaster: {}, mole: {}, portrait: {}, strip: {} }, moles, parade, cast: L.crowd, judges: [moles.judge, parade.judge, spots.judge], spots,
     skip: 0,   // 測試時把時刻往前撥幾毫秒
     // 聲音要知道的（leyuan-sound.js；sound 是 zone-leyuan.js 放進來的，每幀告訴它誰在旁邊）
     booths: L.town.booths, scenes: L.town.scenes, lantern: L.town.lantern, stuff: material, fresh: () => townMaterial(shared), riders: passengers,   // 取照亭、車上的住民（leyuan-snap.js）

@@ -133,3 +133,18 @@ export function frameFactors(m, camera, center, shot) {
     self: m.seen.self / m.area > 0.004,
   };
 }
+
+// 先把量的時候要用的著色器編好（一般的網格、一塊畫很多個的、各有顏色的），第一次按快門才不會頓一下。
+// 著色器跟場景裡有幾盞燈有關，所以借原本的場景：別的先收起來，只留燈
+export function warmJudge(renderer, scene) {
+  const g = new THREE.PlaneGeometry(0.01, 0.01), m = new THREE.MeshBasicMaterial(), a = new THREE.InstancedMesh(g, m, 1), b = new THREE.InstancedMesh(g, m, 1), cam = new THREE.PerspectiveCamera();
+  b.setColorAt(0, new THREE.Color());
+  const mine = [new THREE.Mesh(g, m), a, b], off = scene.children.filter((o) => !o.isLight && o.visible);
+  for (const o of off) o.visible = false;
+  for (const o of mine) { o.position.z = -1; o.frustumCulled = false; o.updateMatrixWorld(); scene.add(o); }
+  try { measure(renderer, scene, cam, 1, { groups: [[mine[0]]], samples: [new THREE.Vector3(0, 0, -1)] }); } finally {
+    for (const o of mine) scene.remove(o);
+    for (const o of off) o.visible = true;
+  }
+  a.dispose(); b.dispose(); g.dispose(); m.dispose();
+}

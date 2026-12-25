@@ -29,6 +29,14 @@ export const PLACES = {
   heilin: { rate: 0.8, tint: '#4f7a4a', amt: 0.22, con: 1.06, sat: 0.9, lift: 0.05 },     // 黑森林：杉綠
   concert: { rate: 1.4, tint: '#d0302a', amt: 0.32, con: 1.12, sat: 1.1, lift: 0.03 },    // 演唱會：血紅
   gorge: { rate: 1.4, tint: '#d0302a', amt: 0.32, con: 1.12, sat: 1.1, lift: 0.03 },
+  // 樂園的球四面四個顏色（正午曬白的黃、黃昏紅、午夜靛、清晨白），地心是金；走到哪一面由 leyuan-hold.js 的 ParkTint 說。
+  // 顯得快：坐環球線繞一圈剛好顯完，路線色帶上是一整天
+  leyuan: { rate: 2.4, tint: '#f2c862', amt: 0.24, con: 0.94, sat: 1.04, lift: 0.1 },
+  'leyuan-noon': { rate: 2.4, tint: '#f2c862', amt: 0.24, con: 0.94, sat: 1.04, lift: 0.1 },
+  'leyuan-dusk': { rate: 2.4, tint: '#ee5a3c', amt: 0.3, con: 1.02, sat: 1.1, lift: 0.07 },
+  'leyuan-night': { rate: 2.4, tint: '#4a55b4', amt: 0.3, con: 1.08, sat: 0.92, lift: 0.04 },
+  'leyuan-dawn': { rate: 2.4, tint: '#d3e6ef', amt: 0.26, con: 0.88, sat: 0.82, lift: 0.15 },
+  'leyuan-gold': { rate: 2.4, tint: '#e8a51e', amt: 0.44, con: 1.06, sat: 1.12, lift: 0.05 },
   pocket: { rate: 1, tint: '#b9aa92', amt: 0.08, con: 1, sat: 1, lift: 0.06 },            // 口袋：中性
   shelf: { rate: 0, tint: '#b9aa92', amt: 0, con: 1, sat: 1, lift: 0.06 },                // 交給灰球朋友了，放在櫃台上等人來拿：不顯
   minilab: { rate: Infinity, tint: '#a9bad2', amt: 0.12, con: 1.04, sat: 0.92, lift: 0.07 }, // 灰球朋友的沖印機：一下就顯完，乾淨偏冷（跟店裡的月白同方向，輕很多）
@@ -48,11 +56,23 @@ export function refill() {
 // ───────── 顯影 ─────────
 
 export const developing = (it) => !!it.pola && !it.pola.done;
-const zoneNow = () => document.documentElement.dataset.zone || 'gallery';
+let spot = null, arrived = null;   // 區域自己分得更細的地方（樂園的哪一面）；arrived 開頁那一次接好了沒
+const zoneNow = () => spot ?? (document.documentElement.dataset.zone || 'gallery');
 // 剛拍好的照片從這裡開始走
 export function newRoute() {
   setPref('polaAlive', Date.now());
   return { route: [[zoneNow(), Date.now()]] };
+}
+
+// 同一區裡換了地方（樂園的四面）：正在顯影的照片從這裡開始染另一個顏色
+export async function moveTo(id) {
+  if (!PLACES[id] || spot === id) return;
+  spot = id;
+  await arrived;
+  for (const it of album()) {
+    if (!developing(it) || it.state === 'lab' || spot !== id || it.pola.route.at(-1)[0] === id) continue;
+    await amend(it, { pola: { ...it.pola, route: [...it.pola.route, [id, Date.now()]] } });
+  }
 }
 
 // 照這條路一段一段算到 now 各顯了多少：[[地方, 顯了多少], ...]，連著同一個地方的併成一段，沒顯的段不列。加起來是顯到哪（0–1）
@@ -418,7 +438,7 @@ async function arrive() {
 
 if (typeof document !== 'undefined' && typeof indexedDB !== 'undefined') {
   // 等 main.js 把這一區寫上去（start() 一開頭就寫）
-  setTimeout(arrive, 0);
+  arrived = new Promise((ok) => setTimeout(() => arrive().then(ok, ok), 0));
   // 心跳：有照片在顯影時隔一下記一次「還開著」，順便看顯好了沒
   setInterval(() => {
     if (!album().some(developing)) return;

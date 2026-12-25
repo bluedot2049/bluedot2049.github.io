@@ -107,6 +107,7 @@ export class DofPass {
     this.fast = mat(40);
     this.fine = mat(96);
     this.hq = false;                       // 拍照的那一張用 fine
+    this.smear = null;                     // 拍照那一張先過這一道再糊：(renderer, tex, depth, camera) → 新的貼圖。樂園的車上拍照放的（leyuan-drag.js）
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.fast);
     this.quad.frustumCulled = false;
     this.scene = new THREE.Scene();
@@ -132,6 +133,7 @@ export class DofPass {
   // 把 tex 照 depth 糊過畫進 out（null 是螢幕）
   draw(renderer, tex, depth, out) {
     const m = this.hq ? this.fine : this.fast, u = m.uniforms, cam = this.camera;
+    if (this.hq && this.smear) tex = this.smear(renderer, tex, depth, cam);
     this.quad.material = m;
     u.tDiffuse.value = tex;
     u.tDepth.value = depth;

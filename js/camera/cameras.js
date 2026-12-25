@@ -33,12 +33,13 @@ export const longTan = (mm) => 18 / mm;
 // grips：只能用哪幾種拿法（photo.js 的 GRIPS）；只有自拍和另一種時滾輪就在兩種之間換。selfie：自拍換的鏡頭 { mm 焦距, up 手舉高幾公尺, pitch 往下拍多少, arm 一隻手拿：右手臂的轉法（相機就在手上）, reach 自己畫面裡手拉長幾倍, wrist 鏡頭從手上讓開多少（往身體、上、前）, roll 畫面歪多少 }
 // eyepiece：舉起來是單眼貼著機背的小孔看（character.js aimPose）
 // sway：長焦手持會晃（sway.js），舉越久越穩、過一陣又晃，循環
+// open：快門開多久（秒）。拍樂園的飛車用得到：坐在車上背景照這段時間拖成線（leyuan-hold.js），站在地上拍車會糊、跟著車轉背景糊（leyuan-chase.js），越慢的相機拖得越長
 export const CAMERAS = {
   bulb: {
     name: '燭火乙式',
     spec: ['可開關閃光燈', '27mm 定焦鏡', '數位式'],
     maker: '海市火記光學製造',
-    focal: 27, prime: true, fstop: 1.4, bokeh: 4, focus: 'lock', aspect: 3 / 2,
+    focal: 27, prime: true, fstop: 1.4, bokeh: 4, focus: 'lock', aspect: 3 / 2, open: 0.05,
     af: { time: 0.22, hunt: 0.1, priority: 'release' },   // 數位式：對得快、幾乎不找焦，快門不等人
     flash: { color: 0xfff1dc, power: 2.6, bulb: 1.6, knob: 'fan' },
     date: { knob: 'slot', ink: 'candle' },
@@ -61,7 +62,7 @@ export const CAMERAS = {
     name: '獵魔III',
     spec: ['35–85mm 電動變焦', '遠距浮游閃光', '數位式'],
     maker: '大法師科技製造',
-    focal: 35, zoom: [35, 85], motor: 1, prime: false, fstop: 2.8, bokeh: 3, near: 2.5, focus: 'follow', aspect: 3 / 2,
+    focal: 35, zoom: [35, 85], motor: 1, prime: false, fstop: 2.8, bokeh: 3, near: 2.5, focus: 'follow', aspect: 3 / 2, open: 0.033,
     af: { time: 0.32, hunt: 0.05, priority: 'release' },
     grips: [1, 3], eyepiece: true, sway: true,
     track: true,   // 追焦鎖定：點畫面鎖住一個人一直跟著對焦（photo.js 的 toggleTrack）；放浮游燈時也順便鎖準心底下的人
@@ -91,7 +92,7 @@ export const CAMERAS = {
     name: '拍立拿a500',
     spec: ['月球廠十周年紀念限定款', '一盒八張 比上一代多出166%!', '泛焦'],
     maker: '灰球朋友股份有限公司製造',
-    focal: 40, prime: true, fstop: 11, bokeh: 1, focus: 'fixed', fixed: 3, aspect: 1, finder: 0.62,   // 一公尺外全清楚；玩具感靠顯影的鏡頭（instant.js），不靠景深
+    focal: 40, prime: true, fstop: 11, bokeh: 1, focus: 'fixed', fixed: 3, aspect: 1, finder: 0.62, open: 0.04,   // 一公尺外全清楚；玩具感靠顯影的鏡頭（instant.js），不靠景深
     instant: 8,
     // 拿法只有腰平（5，低頭看機頂的小窗）和自拍，滾輪上自拍、下腰平。自拍換超廣角 13mm，手舉高 up 公尺、往下拍 pitch：手和全身都進得來
     grips: [5, 3], selfie: { mm: 13, up: 0.3, pitch: -0.4, arm: [-2.3, -0.3, 0.55], reach: 2.2, wrist: [0.16, 0.14, -0.04], roll: 0.1 },

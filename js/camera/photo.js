@@ -80,7 +80,9 @@ const GEAR_KEY = 'photoGear';
 // 按著的鍵記功能（keymap.js 的 id）：走路的四個跟 player.js 共用，舉起、放下時接過去
 const WALK_KEYS = new Set(['fwd', 'back', 'left', 'right']);
 const HELD = ['fwd', 'back', 'left', 'right', 'up', 'down', 'fast', 'zoomIn', 'zoomOut'];
-const _sway = { x: 0, y: 0 }, _sway2 = { x: 0, y: 0 }, _baseQ = new THREE.Quaternion();
+const _sway = { x: 0, y: 0 }, _sway2 = { x: 0, y: 0 }, _baseQ = new THREE.Quaternion(), _seatQ = new THREE.Quaternion();
+const SEAT_SELFIE = 0.75;   // 坐在車上自拍，手最多往旁邊伸幾弧度
+const wrapPi = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 // 晃著按快門：快門開著的這一小段（秒）裡鏡頭晃過的路，拆成幾張疊起來；晃過不到幾個像素就不疊
 const SHAKE_OPEN = 0.1, SHAKE_MIN_PX = 1.5;
 const _trk = new THREE.Vector3(), _trkS = new THREE.Vector3();
@@ -174,6 +176,17 @@ export class PhotoMode {
     this.lift = 0;                          // 按住高度尺兩端的升、降
     this.height = 1.6;                      // 要離地多高
     this.ground = 0;                        // 腳下的地面，平滑跟著地形
+    // 坐在會動的東西上（樂園的飛車，zones/leyuan/leyuan-hold.js）由那邊給：手上的相機照樣當成站在平地算，再交給它搬到車上（settle）。
+    // 這時候 yaw 0 是車頭的方向，不是世界的北；bodyYaw 是身體該轉到哪；real 是鏡頭真的在哪、朝哪（給別人和自己的頭看）
+    this.seat = null;
+    // 站在地上拍會動的大東西（樂園的飛車，zones/leyuan/leyuan-chase.js）：push 手指和搖桿轉了多少、aim 每幀轉鏡頭之前、
+    // focus 準心附近有它就對焦在它身上、open 和 shut 拍那一張前後（動態拖線）。坐在車上時用 seat，不用這個
+    this.mover = null;
+    this.seatAt = null;                     // 上一幀坐在哪（平地上的座標）
+    this.bodyYaw = Math.PI;
+    this.real = null;
+    this.flatP = new THREE.Vector3();
+    this.flatQ = new THREE.Quaternion();
     this.dolly = 0;                         // 推鏡還沒走完的距離，往前是正
     this.dollyDone = 0;                     // 推鏡總共走了多遠，算畫面中央還有多遠用
     this.aim = null;                        // 上次量到畫面中央的距離 { d, done, t }
@@ -426,6 +439,7 @@ export class PhotoMode {
     this.ground = this.world.camFloor(this.pos.x, this.pos.z);
     this.setHeight(this.pos.y - this.ground);
     const dir = cam.getWorldDirection(new THREE.Vector3());
+    if (this.seat && carried() && !eye && !studio) this.seat.inward(dir);
     this.yaw = this.aimYaw = Math.atan2(-dir.x, -dir.z);
     this.pitch = this.aimPitch = Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1));
     this.fov = this.cur = Math.min(p.fov, FOV_MAX);   // 越肩時鏡頭畫的是彎之前的原圖，視角照角色那邊記的
@@ -435,6 +449,11 @@ export class PhotoMode {
     const gear = studio || eye ? null : carried();
     if (gear) {
       this.holdGear(gear);
+      // 坐在車上、上次用的是自拍：鏡頭直接在自己前面，不停在手伸不到的那一側
+      if (this.seat && this.grip === 3) {
+        if (Math.abs(wrapPi(this.yaw - Math.PI)) > SEAT_SELFIE) this.yaw = this.aimYaw = wrapPi(this.yaw + Math.PI);
+        this.pitch = this.aimPitch = gear.selfie?.pitch ?? 0;
+      }
       this.say('raise', 0.2, 250);
       // 手持舉相機：按著的走路鍵接過來，邊走邊舉不用重按（空拍機的 WASD 是飛，不接）；鏡頭一下到了手上，先黑一下
       if (quick) {
@@ -660,7 +679,7 @@ export class PhotoMode {
   // 手機、一般視角照舊（toggle）。Z 鍵一直是完整攝影模式，不走這裡
   button() {
     const p = this.player, f = p.focus;
-    if (this.active || this.coarse || !p.shoulder || (f && f.kind !== 'seat')) return this.toggle();
+    if (this.active || this.coarse || !p.shoulder || (f && f.kind !== 'seat' && !this.seat)) return this.toggle();
     this.aimFirst();
     this.enter({ quick: true });
     this.sticky = true;
@@ -675,7 +694,7 @@ export class PhotoMode {
 
   // 先瞄準再舉：記下準心（畫面正中間）對到的那一點，舉起來時相機朝那裡、對焦在那裡；什麼都沒對到就當 30 公尺外
   aimFirst() {
-    if (!carried()) return;
+    if (!carried() || this.seat) return;   // 車上的鏡頭在自己背後，正中間對到的是自己
     const h = this.pickAt(0, 0), cam = this.camera;
     this.aimTarget = h ? h.point.clone() : cam.position.clone().addScaledVector(cam.getWorldDirection(new THREE.Vector3()), 30);
   }
@@ -685,9 +704,10 @@ export class PhotoMode {
   // fov 是取景框上下的視角：鏡頭的 fov 是整個螢幕的，框比螢幕矮（手機上常常是）要照框的高換算
   lensInfo() {
     if (!this.active) return null;
-    const L = this.lensOut, f = this.frame;
-    L.yaw = this.yaw;
-    L.pitch = this.pitch;
+    const L = this.lensOut, f = this.frame, at = this.real;
+    L.pos = at?.pos ?? this.pos;
+    L.yaw = at?.yaw ?? this.yaw;
+    L.pitch = at?.pitch ?? this.pitch;
     const tv = (Math.tan(THREE.MathUtils.degToRad(this.cur) / 2) * f.h) / window.innerHeight;
     L.fov = Math.min(THREE.MathUtils.radToDeg(2 * Math.atan(tv)), 120);
     L.aspect = f.w / Math.max(1, f.h);
@@ -724,7 +744,7 @@ export class PhotoMode {
         return;
       }
       const f = this.player.focus;
-      if (!this.player.shoulder || (f && f.kind !== 'seat')) return;   // 坐著可以舉，看畫照鏡子時不行
+      if (!this.player.shoulder || (f && f.kind !== 'seat' && !this.seat)) return;   // 坐著可以舉，看畫照鏡子時不行
       this.aimFirst();
       this.enter({ quick: true });
       this.aimAt = now;
@@ -1127,6 +1147,7 @@ export class PhotoMode {
       const k = ((p.mouse ? 3.2 : 2.8) / Math.max(window.innerWidth, window.innerHeight)) * (this.fov / 50);
       this.aimYaw -= dx * k * s;
       this.aimPitch = THREE.MathUtils.clamp(this.aimPitch - dy * k * s, -1.5, 1.5);
+      this.mover?.push(-dx * k * s, -dy * k * s);
     });
     const up = (e) => {
       const p = pts.get(e.pointerId);
@@ -1216,6 +1237,7 @@ export class PhotoMode {
     const k = Math.min(1, this.fov / 60);
     this.aimYaw -= dyaw * k;
     this.aimPitch = THREE.MathUtils.clamp(this.aimPitch - dpitch * k, -1.5, 1.5);
+    this.mover?.push(-dyaw * k, -dpitch * k);
   }
 
   // 空拍機：十字鍵上下是升降（-1～1），按下左搖桿加速
@@ -1526,22 +1548,41 @@ export class PhotoMode {
     p.camYaw = this.grip === 3 && this.quick ? this.yaw + Math.PI : this.yaw;
     p.setJoystick(m ? Math.sin(a) * m * 0.65 : 0, m ? -Math.cos(a) * m * 0.65 : 0);
 
-    const t = 1 - Math.exp(-dt * 12);
+    this.mover?.aim(dt);
+    const t = 1 - Math.exp(-dt * (12 + 36 * (this.mover?.k ?? 0)));   // 跟著飛車轉的時候鏡頭慢半拍就會糊
     this.yaw += (this.aimYaw - this.yaw) * t;
     this.pitch += (this.aimPitch - this.pitch) * t;
-    const selfie = this.grip === 3, hand = selfie && this.gear.selfie?.arm && ch.handAt;
+    const selfie = this.grip === 3, hand = selfie && this.gear.selfie?.arm && ch.handAt, seat = this.seat;
+    // 坐著自拍：手伸得到的地方就那麼寬
+    if (seat && selfie) {
+      const off = wrapPi(this.aimYaw - Math.PI), to = THREE.MathUtils.clamp(off, -SEAT_SELFIE, SEAT_SELFIE);
+      this.aimYaw += to - off;
+      this.yaw = this.aimYaw + THREE.MathUtils.clamp(wrapPi(this.yaw - this.aimYaw), -SEAT_SELFIE, SEAT_SELFIE);
+    }
     // 一隻手拿的自拍（selfie.arm）：身體側過去，讓伸出去的手正好落在鏡頭和自己的連線上
-    p.heading = hand ? this.yaw - Math.atan2(hand.x, hand.z) : selfie ? this.yaw : this.yaw + Math.PI;
-    ch.group.rotation.y = p.heading;
+    const face = hand ? this.yaw - Math.atan2(hand.x, hand.z) : selfie ? this.yaw : this.yaw + Math.PI;
+    if (seat) this.bodyYaw = face;   // 車上的人由車子擺，這裡只說身體想轉到哪
+    else {
+      p.heading = face;
+      ch.group.rotation.y = p.heading;
+    }
     const hx = -Math.sin(this.yaw), hz = -Math.cos(this.yaw), d = ch.dims, y = p.sh.y;
     // 自拍：手伸長在臉前；超廣角的相機（selfie.up）舉得更高、往下拍，手和全身都進得來。一隻手拿的鏡頭就在手上
     let want;
     if (hand) {
       ch.body.updateWorldMatrix(true, false);
       want = ch.body.localToWorld(_want.copy(hand));
+      // 角色在車上是斜的：換回平地上那個人的手
+      if (seat) want.sub(ch.group.position).applyQuaternion(_seatQ.copy(ch.group.quaternion).invert()).applyAxisAngle(THREE.Object3D.DEFAULT_UP, face).add(_trkS.set(p.pos.x, y, p.pos.z));
     } else want = selfie
       ? _want.set(p.pos.x - hx * 0.9, y + d.faceY + 0.12 + (this.gear.selfie?.up || 0), p.pos.z - hz * 0.9)
       : _want.set(p.pos.x + hx * 0.12, y + holdY(d, this.grip), p.pos.z + hz * 0.12);
+    // 車子一秒上下二十公尺：手是跟著人的，只有拿法換了才慢慢過去，不然往下衝時鏡頭會留在頭頂上
+    if (seat) {
+      const at = _trkS.set(p.pos.x, y, p.pos.z);
+      if (this.seatAt) this.pos.add(at).sub(this.seatAt);
+      (this.seatAt ??= new THREE.Vector3()).copy(at);
+    } else this.seatAt = null;
     if (this.needAF || this.snapHand) this.pos.copy(want);
     else this.pos.lerp(want, 1 - Math.exp(-dt * 18));
     this.snapHand = false;
@@ -1549,21 +1590,25 @@ export class PhotoMode {
     cam.position.copy(this.pos);
     cam.lookAt(this.lookPoint());
     if (selfie && this.gear.selfie?.roll) cam.rotateZ(this.gear.selfie.roll);   // 單手拿著，畫面微微歪
-    _baseQ.copy(cam.quaternion);
+    this.flatP.copy(cam.position);
+    this.flatQ.copy(cam.quaternion);
     this.swaying = this.gear.sway && !selfie;
     // 長焦手持會晃：舉越久越穩、過一陣又晃起來（sway.js）。自拍是伸長手拿著，不算
+    _sway.x = _sway.y = 0;
     if (this.swaying) {
       this.swayT += dt;
       sway(this.swayT, this.focalNow(), SWAY, _sway);
-      cam.rotateY(_sway.x);
-      cam.rotateX(_sway.y);
     }
+    seat?.shake(_sway, this.focalNow(), selfie);
+    this.settle();
     this.applyLens();
     if (this.needAF) {
       this.needAF = false;
       this.afCheck = AF_EVERY;
       // 舉相機：從原本的焦距轉到準心那一點，照這台相機的速度找焦
-      if (tgt && canFocus(this.gear)) this.afTo(this.aimDist, window.innerWidth / 2, window.innerHeight / 2, true);
+      const own = canFocus(this.gear) && this.ownFace();
+      if (own) this.afTo(own.d, own.x, own.y, true);
+      else if (tgt && canFocus(this.gear)) this.afTo(this.aimDist, window.innerWidth / 2, window.innerHeight / 2, true);
       else this.focusD = this.gear.fixed ?? Math.max(this.depthAt(0, 0), this.gear.near || 0);   // 泛焦的相機焦點釘死
     }
     this.aimTarget = null;
@@ -1594,6 +1639,18 @@ export class PhotoMode {
       this.room = room;
       this.world.setCurrentRoom(room);
     }
+  }
+
+  // 手上的相機定位：平地上算好的位置、方向（坐在車上再搬過去），最後加上手的晃。車子每幀比攝影模式晚擺好，擺好以後會再叫一次
+  settle(dt = 0) {
+    const cam = this.camera;
+    cam.position.copy(this.flatP);
+    cam.quaternion.copy(this.flatQ);
+    this.seat?.hold(cam, dt);
+    _baseQ.copy(cam.quaternion);
+    cam.rotateY(_sway.x);
+    cam.rotateX(_sway.y);
+    cam.updateMatrixWorld();
   }
 
   // 畫面上 (nx, ny) 看到的東西沿著鏡頭的方向有多遠（景深算的是這個）；天空當成很遠。
@@ -1629,8 +1686,13 @@ export class PhotoMode {
     const W = window.innerWidth, H = window.innerHeight, p = (!this.quick && this.afPoint) || { x: W / 2, y: H / 2 };
     if (this.gear.track && !this.lockTrack(p.x, p.y)) this.dropTrack(true);
     this.afCheck = AF_EVERY;
-    this.afTo(this.depthAt((p.x / W) * 2 - 1, 1 - (p.y / H) * 2), p.x, p.y, true);
+    const own = this.ownFace();
+    if (own) this.afTo(own.d, own.x, own.y, true);
+    else this.afTo(this.depthAt((p.x / W) * 2 - 1, 1 - (p.y / H) * 2), p.x, p.y, true);
   }
+
+  // 車上自拍：車一直在晃，準心常常從自己的帽子上面滑到背景去，沒指定對焦點就直接對自己的臉。在地上追著車拍：準心附近有車就對車。都沒有回 null
+  ownFace() { return !this.quick && this.afPoint ? null : this.seat ? (this.grip === 3 ? this.seat.face : null) : this.mover?.focus() ?? null; }
 
   // follow 的相機：對焦點底下的東西一直對著。隔一下量一次多遠，差得夠多就照這台相機的快慢轉過去；
   // 轉到一半換了目標，從現在的焦距接著轉。舉相機時對焦點固定在準心
@@ -1639,8 +1701,8 @@ export class PhotoMode {
     if (this.gear.focus !== 'follow' || (this.afCheck -= dt) > 0) return;
     this.afCheck = AF_EVERY;
     const W = window.innerWidth, H = window.innerHeight, p = (!this.quick && this.afPoint) || { x: W / 2, y: H / 2 };
-    const d = Math.max(this.depthAt((p.x / W) * 2 - 1, 1 - (p.y / H) * 2), this.gear.near || 0);
-    if (Math.abs(1 / d - 1 / (this.af ? this.af.to : this.focusD)) > AF_SLACK) this.afTo(d, p.x, p.y);
+    const own = this.ownFace(), d = Math.max(own ? own.d : this.depthAt((p.x / W) * 2 - 1, 1 - (p.y / H) * 2), this.gear.near || 0);
+    if (Math.abs(1 / d - 1 / (this.af ? this.af.to : this.focusD)) > AF_SLACK) this.afTo(d, own ? own.x : p.x, own ? own.y : p.y);
   }
 
   // 對焦到距離 d，對焦框放在 (x, y)。big：這一串轉了不少（或是舉起、點了才開始的），對到時嗶一聲、報距離；跟著小晃動的不出聲
@@ -1772,7 +1834,7 @@ export class PhotoMode {
     // 手先轉到位再對：lock 的相機自己重新對一次焦，follow 的下一次量的時候就對過去
     this.afCheck = AF_EVERY;
     clearTimeout(this.selfieAF);
-    if (this.gear.focus === 'lock') this.selfieAF = setTimeout(() => { if (this.active && this.quick && this.gear) this.refocus(); }, 120);
+    if (this.gear.focus === 'lock') this.selfieAF = setTimeout(() => { if (this.active && (this.quick || this.seat) && this.gear) this.refocus(); }, 120);
   }
 
   // 眼睛貼上觀景窗：舉起相機、切自拍時鏡頭一下換了位置，墨色蓋住一下再淡開，不硬切。只蓋在畫面上，不進照片
@@ -1947,6 +2009,7 @@ export class PhotoMode {
   // 放出去時準心底下是人就順便鎖住他（toggleTrack 的 live），燈跟著他走；對到景物就跟著準心照。收回時放開鎖定
   cycleLamp() {
     if (!this.active || !this.gear?.lamp || this.result) return;
+    if (this.seat) return this.note('車上放不出浮游燈');   // 燈追不上車
     const was = this.lampSide;
     this.lampSide = (was + 1) % 3;
     if (was === 0 && !this.track) this.toggleTrack(null, null, true);
@@ -1959,7 +2022,7 @@ export class PhotoMode {
 
   // 這一張浮游燈會閃：放出去、飛到了、電充好了
   lampFires() {
-    return !!(this.gear?.lamp && this.lampSide && this.lamp?.ready && performance.now() >= this.lampAt);
+    return !!(this.gear?.lamp && this.lampSide && !this.seat && this.lamp?.ready && performance.now() >= this.lampAt);
   }
 
   // 每幀（攝影模式沒開也跑，放下相機後燈要飛回來）：浮游燈照著被拍的人——鎖住的那個，沒鎖就是準心對焦的那一點——停在他側上方。
@@ -1967,7 +2030,7 @@ export class PhotoMode {
   updateLamp(dt) {
     const L = this.lamp;
     if (!L?.shell) return;
-    const on = this.active && !!this.gear?.lamp && this.lampSide > 0 && !this.studio;
+    const on = this.active && !!this.gear?.lamp && this.lampSide > 0 && !this.studio && !this.seat;
     const cam = this.camera.position, left = this.lampAt - performance.now();
     L.charge = left > 0 && this.gear?.lamp ? THREE.MathUtils.clamp(1 - left / (this.gear.lamp.recycle * 1000), 0, 1) : 1;
     if (on) {
@@ -2307,7 +2370,7 @@ export class PhotoMode {
   renderStill(outW, outH) {
     const r = this.renderer, cam = this.camera, g = this.gear;
     let n = 1;
-    if (g?.sway && this.swaying) {
+    if (g?.sway && this.swaying && !this.seat && !this.dofPass.smear) {   // 拍飛車拖的是整片背景（leyuan-drag.js），不另外疊
       const t = this.swayT, mm = this.focalNow();
       sway(t, mm, SWAY, _sway);
       sway(Math.max(0, t - SHAKE_OPEN), mm, SWAY, _sway2);
@@ -2361,6 +2424,7 @@ export class PhotoMode {
     const W = window.innerWidth, H = window.innerHeight;
     // 長邊：電腦 3840、手機 2560，不超過顯示卡能畫的大小
     const gl = r.getContext();
+    if (!dry && this.gear) (this.seat ?? this.mover)?.open(this.gear.open ?? 0.02);   // 快門開著的時候車還在跑
     // 明信片外面還要加紙邊和底片邊，成品比照片大一圈，而且傳到通訊軟體還會被縮小，所以拍得小一點，出圖才快
     // 拍立得只要 2048：顯影時整張要重畫好幾次，成品也是這麼大（instant.js 的 BAKE）
     const long = this.postcard ? (this.coarse ? 2048 : 2560) : this.gear?.instant ? 2048 : this.coarse ? 2560 : 3840;
@@ -2400,6 +2464,8 @@ export class PhotoMode {
       if (!done) this.compose(ctx, src, 0, 0, outW, outH, outW, outH, k, Math.random());
     } finally {
       cam.layers.enable(GUIDE_LAYER);
+      this.seat?.shut();
+      this.mover?.shut();
       if (lit) this.light(false);
       this.dofPass.hq = false;
       dof.long = wasLong;

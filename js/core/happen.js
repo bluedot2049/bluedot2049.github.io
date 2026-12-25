@@ -74,6 +74,7 @@ export function happenSight(out, x, z) {
 //   moment(shot)：現在是不是高點（0–1，評分用）；shot 是這一張的快門（有沒有閃光…，見 beast-judge.js），subject 也拿得到
 //   onJudge(r, camera, shot, info)：選用。快門評完這一件回頭說一聲（r 是評出來的那一筆，沒拍到是 null；info 是量到的 { size 佔畫面多大, unblocked 沒被擋住幾成, framed }，沒量到是空的），事件自己要記的在這裡記（洞裡打完看照片）
 //   subject()：{ groups: [[網格]], samples: [Vector3], center: Vector3, hide: [物件] } 或 null（現在沒東西可拍）
+//   note()：選用。多記幾格在這一筆上（樂園的飛車：跟得多準 pan、認識的人在車上 mate）
 //   size：[小, 夠大]（佔畫面的比例，預設 [0.0015, 0.015]）；glow：自己會發光的，閃光沖淡扣分；air: false 不扣遠處的霧（月球沒有空氣）
 export class Happenings {
   constructor({ scene, ambience, attention, zone, params, list = [] }) {
@@ -195,7 +196,7 @@ function judgeOne(ev, scene, renderer, camera, aspect, shot, zone, info = null) 
   const core = f.unblocked ** 0.8 * m.framed ** 1.3 * smooth(s0, s1, f.size) * f.focusK * (ev.air === false ? 1 : f.fogK) * f.compK * (flashed ? 0.8 : 1);
   const score = core + (0.3 * peak + (f.self ? 0.06 : 0)) * smooth(0.15, 0.45, core);
   const grade = score >= 0.75 && peak > 0.7 && !flashed ? 3 : score >= 0.5 ? 2 : score >= 0.25 ? 1 : 0;
-  return { kind: ev.id, grade, score: Math.round(score * 100) / 100, peak: peak > 0.7, place: ev.place, zone, self: f.self };
+  return { kind: ev.id, grade, score: Math.round(score * 100) / 100, peak: peak > 0.7, place: ev.place, zone, self: f.self, ...ev.note?.() };
 }
 
 // 事件寫模型時常用的：從 a 到 b 的平滑、某一段的鐘形（上去、撐住、下來）

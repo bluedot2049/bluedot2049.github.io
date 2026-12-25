@@ -135,7 +135,7 @@ export class Snaps {
     if (r) {
       // 自己的頭轉過去看相機（player.js 的 updateGaze）；擺著表情也一樣
       const f = this.player.focus;
-      if (f?.kind === 'carried') f.gaze = this.world.ride.aboard && this.ahead(r.w, r.i, this.world.now(), _d) ? { yaw: Math.atan2(_d.x, _d.z), pitch: Math.atan2(_d.y, Math.hypot(_d.x, _d.z)) } : null;
+      if (f?.kind === 'carried') f.gaze = this.world.ride.hand.gaze() ?? (this.world.ride.aboard && this.ahead(r.w, r.i, this.world.now(), _d) ? { yaw: Math.atan2(_d.x, _d.z), pitch: Math.atan2(_d.y, Math.hypot(_d.x, _d.z)) } : null);
       const { m, waiting, s } = r.w.line().trainAt(this.world.now(), r.k), S = SNAPS[RAILS.indexOf(r.w)];
       if (!r.warned && !waiting && m === r.m && s > 4 && s < S.at - 20 && this.known) r.warned = teach('snapFace') || true;
     } else if (was && this.mine.shot === was) teach('snapGet');

@@ -334,6 +334,11 @@ export class Train {
     this.C = C;
     const geo = [0, 1, 2].map((p) => make(p).geo()), count = [C.trains, C.trains * (C.cars - 2), C.trains];
     this.meshes = geo.map((g, i) => { const m = new THREE.InstancedMesh(g, material, count[i]); m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); node.add(m); return m; });
+    // 相機對焦、追焦（獵魔III）打得到跑著的車：three 只在第一次打的時候算範圍，車跑掉就打不到，所以直接給整顆球那麼大
+    for (const m of this.meshes) {
+      m.boundingSphere = new THREE.Sphere(V(), 400);
+      m.userData.track = (hit) => { const M = new THREE.Matrix4(), i = hit.instanceId, p = m.worldToLocal(hit.point.clone()).applyMatrix4((m.getMatrixAt(i, M), M.invert())); return (out) => { m.getMatrixAt(i, M); return m.localToWorld(out.copy(p).applyMatrix4(M)); }; };
+    }
   }
   set(k, c, M) { const n = this.C.cars; if (c === 0) this.meshes[0].setMatrixAt(k, M); else if (c === n - 1) this.meshes[2].setMatrixAt(k, M); else this.meshes[1].setMatrixAt(k * (n - 2) + c - 1, M); }
   done() { for (const m of this.meshes) m.instanceMatrix.needsUpdate = true; }

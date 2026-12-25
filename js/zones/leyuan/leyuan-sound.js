@@ -115,7 +115,7 @@ export class ParkSound {
     this.rides(ms, t);
     this.weather();
     this.people();
-    if (!first && !amb.hush) { this.sky(ms); this.town(t); this.mascots(t); this.machines(t); }
+    if (!first && !amb.hush) { this.sky(ms); this.town(t); this.mascots(t); this.machines(t); this.world.spots?.sound(this.speak ??= (...a) => this.say(...a)); }
   }
 
   // 清晨那一面幾成（那裡的人在睡）

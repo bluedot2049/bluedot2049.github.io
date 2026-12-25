@@ -887,7 +887,7 @@ export class Multiplayer {
       // 頭看哪：送了 g 就照自己畫面上那個人（或他的鏡頭）的位置算，眼神才對得上；
       // 找不到人、或那一點在這邊畫面上已經跑到他背後（位置還沒跟上），用送來的角度
       const at = t.g && this.lookPoint(t.g, o);
-      const face = at && net ? net.facing(g, o.ch.dims?.faceY ?? 1.2, at, this.face) : null;
+      const face = at && net ? net.facing(g, o.ch.dims?.faceY ?? 1.2, at, this.face, o.id) : null;
       const yaw = face ? face.yaw : at ? wrapAngle(Math.atan2(at.x - o.pos.x, at.z - o.pos.z) - o.heading) : 0;
       if (at && Math.abs(yaw) < 1.6) {
         const hy = o.pos.y + (o.ch.dims?.faceY ?? 1.2);

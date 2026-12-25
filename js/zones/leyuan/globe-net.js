@@ -10,19 +10,23 @@ import * as THREE from 'three';
 
 const UP = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(1, 0, 0), HEAD = 2.2, FAR = 0.6;   // HEAD 人多高（地平線後面還露出頭就畫）；FAR 記號最遠指到幾弧度外
 const _n = new THREE.Vector3(), _f = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3();
-const _q = new THREE.Quaternion(), _y = new THREE.Quaternion(), _at = { x: 0, z: 0 };
+const _q = new THREE.Quaternion(), _y = new THREE.Quaternion(), _at = { x: 0, z: 0 }, _m = new THREE.Matrix4(), _w = new THREE.Matrix4();
 const round = (v, k) => Math.round(v * k) / k;
 const isNum = (v, lim) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= lim;
 
 export class GlobeNet {
-  // lift(dir)：球上這個方向的地比球面高多少（月台）；riding(id)：這個人坐在車上（位子由飛車自己擺，地平線後面也要留著）
-  constructor(globe, lift, riding) {
-    Object.assign(this, { globe, lift, riding });
+  // lift(dir)：球上這個方向的地比球面高多少（月台）；ride()：飛車（planet-ride.js），載入時還沒有
+  constructor(globe, lift, ride) {
+    Object.assign(this, { globe, lift, ride });
+    this.turns = new Map();                                                   // 坐在車上拿著相機的人：身體轉過去幾弧度
     this.was = { q: globe.q.clone(), c: this.center(new THREE.Vector3()) };   // 上一幀的球
     this.dq = new THREE.Quaternion();                                         // 上一幀到這一幀球轉了多少
     this.now = this.center(new THREE.Vector3());
     this.old = this.now.clone();
   }
+  // 這個人坐在車上（位子由飛車自己擺，地平線後面也要留著）；他的位子現在在球上怎麼擺（id 給 null 是自己），沒坐車回 null
+  riding(id) { return !!this.ride()?.others.has(id); }
+  seat(id, out) { return this.ride()?.seatM(id, out) ?? null; }
   center(out) { return out.set(this.globe.x, -this.globe.R, this.globe.z); }
 
   // ───────── 換算 ─────────
@@ -46,7 +50,8 @@ export class GlobeNet {
 
   // ───────── 位置訊息（multiplayer.js 的 pos） ─────────
 
-  // 送之前：x、z、h 換成 n、h，鏡頭 c、燈 u、黑眼 e 換成球上的座標。人在正上方，不用斜
+  // 送之前：x、z、h 換成 n、h，鏡頭 c、燈 u、黑眼 e 換成球上的座標。人在正上方，不用斜。
+  // 坐在車上拍照（o 是 1）：c 換成位子上的座標，車一秒二十公尺，送球上的座標到了對方那邊會落後好幾公尺；h 換成身體在位子上轉過去多少
   pack(st, p) {
     const n = this.globe.dirAt(p.x, p.z, _n), w = [round(n.x, 1e4), round(n.y, 1e4), round(n.z, 1e4)];
     st.n = w;
@@ -58,6 +63,7 @@ export class GlobeNet {
       const c = st.c;
       this.look(c[3], c[4], _f).applyQuaternion(this.globe.qi);
       this.inward(_d.fromArray(c), _n);
+      if (this.seat(null, _m)) { _m.invert(); _n.applyMatrix4(_m); _f.transformDirection(_m); st.o = 1; st.h = round(this.ride().hand.twist(), 100); }
       st.c = [round(_n.x, 50), round(_n.y, 50), round(_n.z, 50), round(Math.atan2(-_f.x, -_f.z), 50), round(Math.asin(THREE.MathUtils.clamp(_f.y, -1, 1)), 50), c[5], c[6], c[7]];
     }
     if (st.u) st.u = [0, 3].flatMap((i) => this.inward(_d.fromArray(st.u, i), _n).toArray().map((v) => round(v, 50)));
@@ -72,7 +78,7 @@ export class GlobeNet {
   // 查過的訊息：線上那份收起來，換出平的和世界的座標
   open(m) {
     const n = new THREE.Vector3().fromArray(m.n).normalize();
-    m.wire = { n, f: this.fromAngle(n, m.h, new THREE.Vector3()), c: m.c, u: m.u, e: m.e };
+    m.wire = { n, f: this.fromAngle(n, m.h, new THREE.Vector3()), c: m.c, u: m.u, e: m.e, car: m.o === 1, turn: m.o === 1 ? THREE.MathUtils.clamp(m.h, -1.6, 1.6) : 0 };
     m.y = null;
     m.at = new THREE.Vector3();
     if (m.c) m.c = [...m.c];
@@ -91,9 +97,13 @@ export class GlobeNet {
     _n.copy(w.n).applyQuaternion(G.q);
     this.center(m.at).addScaledVector(_n, G.R + this.lift(w.n));
     m.h = this.level(_n, _f.copy(w.f).applyQuaternion(G.q));
-    if (w.c) {
-      this.outward(_d.fromArray(w.c), _n).toArray(m.c);
-      this.look(w.c[3], w.c[4], _f).applyQuaternion(G.q);
+    if (w.car) this.turns.set(m.id, w.turn); else this.turns.delete(m.id);
+    if (w.c && w.car) m.c = this.seat(m.id, _m) ? (m.c ?? [...w.c]) : null;   // 他坐哪還沒收到：先不擺
+    if (m.c) {
+      _d.fromArray(w.c); this.look(w.c[3], w.c[4], _f);
+      if (w.car) { _d.applyMatrix4(_m); _f.transformDirection(_m); }
+      this.outward(_d, _n).toArray(m.c);
+      _f.applyQuaternion(G.q);
       m.c[3] = Math.atan2(-_f.x, -_f.z);
       m.c[4] = Math.asin(THREE.MathUtils.clamp(_f.y, -1, 1));
     }
@@ -122,8 +132,19 @@ export class GlobeNet {
     o.heading = this.level(this.normal(o.pos, _n), _f);
     const L = o.lens;
     if (!L) return;
-    this.carry(L.pos);
-    this.look(L.yaw, L.pitch, _f).applyQuaternion(this.dq);
+    this.look(L.yaw, L.pitch, _f);
+    // 他在車上拍：跟著那節車走，不是跟著地
+    const car = o.target.wire.car && this.seat(o.id, _m);
+    if (car) _m.premultiply(_w.makeRotationFromQuaternion(this.globe.q).setPosition(this.now));
+    if (car && L.car) {
+      _w.copy(L.car).invert().premultiply(_m);
+      L.pos.applyMatrix4(_w);
+      _f.transformDirection(_w);
+    } else {
+      this.carry(L.pos);
+      _f.applyQuaternion(this.dq);
+    }
+    if (car) (L.car ??= new THREE.Matrix4()).copy(_m); else L.car = null;
     L.yaw = Math.atan2(-_f.x, -_f.z);
     L.pitch = Math.asin(THREE.MathUtils.clamp(_f.y, -1, 1));
     if (L.lamp) { this.carry(L.lamp.pos); this.carry(L.lamp.aim); }
@@ -153,9 +174,10 @@ export class GlobeNet {
     const h = g.position.y - o.pos.y;
     g.position.copy(o.pos).addScaledVector(this.normal(o.pos, _n), h);
   }
-  // 頭要轉幾度、抬幾度才看得到 at（世界的點）；tall 眼睛離地多高
-  facing(g, tall, at, out) {
-    _d.copy(at).sub(g.position).applyQuaternion(_q.copy(g.quaternion).invert());
+  // 頭要轉幾度、抬幾度才看得到 at（世界的點）；tall 眼睛離地多高。坐在車上的（id）照位子算，這時候角色還站在平地上
+  facing(g, tall, at, out, id = null) {
+    if (id && this.seat(id, _m)) this.inward(at, _d).applyMatrix4(_m.invert()).applyAxisAngle(UP, -(this.turns.get(id) ?? 0));
+    else _d.copy(at).sub(g.position).applyQuaternion(_q.copy(g.quaternion).invert());
     out.yaw = Math.atan2(_d.x, _d.z);
     out.rise = Math.atan2(_d.y - tall, Math.hypot(_d.x, _d.z));
     return out;

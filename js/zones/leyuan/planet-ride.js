@@ -12,6 +12,8 @@ import { Folk } from './leyuan-folk.js';
 import { dress } from './leyuan-cast.js';
 import { pref, setPref } from '../../save/prefs.js';
 import { teach, taught } from '../../controls/lessons.js';
+import { carried } from '../../camera/cameras.js';
+import { CarHold } from './leyuan-hold.js';
 
 // 三條線：時刻、數字、車在哪、站在月台上沒、下車踩哪、月台多高。seat 是座墊多高，back 是第一排離車尾多遠，seed 抽住民用，room 是鏡頭待得下的地方（沒寫就照直井和地面收），aside 是鏡頭自己轉到旁邊幾成
 export const RAILS = [
@@ -34,18 +36,19 @@ export function seatOf(w, i, out) {
 // 每一節留一個空位給玩家，不然抽到附近全滿就上不了車
 const resident = (w, i, m) => i % w.perCar !== Math.floor(hash(m, Math.floor(i / w.perCar), w.seed[1]) * w.perCar) && hash(m, i, w.seed[0]) < w.odds;
 
-const _m = new THREE.Matrix4(), _w = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _up = new THREE.Vector3(), _o = {};
+const _m = new THREE.Matrix4(), _w = new THREE.Matrix4(), _o3 = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _up = new THREE.Vector3(), _o = {};
 const Y1 = new THREE.Vector3(0, 1, 0), TURN = new THREE.Quaternion().setFromAxisAngle(Y1, Math.PI), ORIGIN = new THREE.Vector3();
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 // 坐在車上的人：角色自己的 update 把坐下的高度加在 y 上（影子往下補了同樣的量），拿出來沿著車的上方加回去
-function sitOnCar(ch, globe, w, i, ms) {
+function sitOnCar(ch, globe, w, i, ms, twist = 0) {
   const c = seatOf(w, i, _p);
   _w.multiplyMatrices(globe.node.matrixWorld, w.car(trainOf(w, i), c, ms, _m));
   _p.applyMatrix4(_w);
   _w.decompose(_s, _q, _s);
   ch.group.position.copy(_p).addScaledVector(_up.set(0, 1, 0).applyQuaternion(_q), 0.012 - ch.shadow.position.y);
   ch.group.quaternion.copy(_q);
+  if (twist) ch.group.quaternion.multiply(_q.setFromAxisAngle(Y1, twist));
   ch.shadow.visible = false;
 }
 function unsit(ch) {
@@ -75,6 +78,7 @@ export class Passengers {
       const e = _m.elements, h = Math.hypot(e[12], e[13], e[14]), dive = -(e[8] * e[12] + e[9] * e[13] + e[10] * e[14]) / (h * 0.9) > 0.3, up = dive && hash(who, i, 6) < 0.6, shake = up ? 0.12 * Math.sin(ms * 0.021 + i * 2) : 0;
       Object.assign(ACT, { sit: -1.5, l: (up ? -2.75 : -0.95) + shake, r: (up ? -2.75 : -0.95) - shake, yaw: undefined, pitch: up ? -0.25 : 0 });
       this.look?.(w, i, ms, ACT);   // 快到軌道旁的相機了，有人轉過去看（leyuan-snap.js）
+      if (this.hand?.selfie) this.hand.mug(w, i, _p, w.car(trainOf(w, i), c, ms, _w), ACT);   // 玩家在自拍，湊過來（leyuan-hold.js）
       f.put(_m, LOOKS[Math.floor(hash(who, i, 5) * LOOKS.length)], 0.25, this.who[RAILS.indexOf(w)][i], ACT);
     }
     f.end();
@@ -87,7 +91,8 @@ export class PlanetRide {
     this.eye = new THREE.Vector3();   // 鏡頭上一幀在球上的哪裡（群眾照這個決定誰在地平線後面）
     this.view = null;                 // 坐車鏡頭上一幀的上方（球上的座標），還沒算過就沒有
     this.gaze = new THREE.Quaternion();   // 同一幀鏡頭朝哪（世界座標）
-    this.rig = null;                  // 坐車時開著攝影模式：鏡頭架在車上
+    this.rig = null;                  // 坐車時開著攝影模式：畫廊的眼睛架在車上
+    this.hand = new CarHold(this);    // 坐車時手上的相機
     this.me = null;              // { w 哪條線, i, k, m, t, from, stay, yaw0, pitch0, dist0, blend }
     this.others = new Map();     // 別人的 id → { w, i, m }
     this.smooth = null;
@@ -96,6 +101,7 @@ export class PlanetRide {
     this.shared = world.shared.coaster;
     this.shared.receive = (m) => this.receive(m);
     world.ride = this;
+    world.riders.hand = this.hand;
     // Esc 選單的「飛車上畫面跟著車翻」：只有電腦，這一區才出現
     const row = document.querySelector('#pause .ride');
     if (row) {
@@ -110,6 +116,13 @@ export class PlanetRide {
   get aboard() { return !!this.me && this.me.t >= HOP; }
   // 這個位子在球上的哪裡
   seatAt(w, i, ms, out) { const c = seatOf(w, i, out); return out.applyMatrix4(w.car(trainOf(w, i), c, ms, _m)); }
+  // 這個人（null 是自己）的位子在球上怎麼擺：原點在屁股、z 是車頭。沒坐在車上回 null（globe-net.js 送鏡頭、擺別人的鏡頭用）
+  seatM(id, out) {
+    const o = id === null ? this.aboard && this.me : this.others.get(id);
+    if (!o) return null;
+    const c = seatOf(o.w, o.i, _s), x = _s.x, y = _s.y, z = _s.z;
+    return o.w.car(trainOf(o.w, o.i), c, this.world.now(), out).multiply(_o3.makeTranslation(x, y, z));
+  }
   taken(w, i, m, phase) {
     return resident(w, i, m) || (phase < RES.leave && resident(w, i, m - 1)) || [...this.others.values()].some((o) => o.w === w && o.i === i && o.m === m);
   }
@@ -153,6 +166,7 @@ export class PlanetRide {
     ch.sitting = true;
     ch.lift = 0.02;
     this.smooth = this.view = null;
+    if (carried()) this.hand.drag.warm(this.photo.renderer);
     this.shared.send?.({ t: 'seat', r: RAILS.indexOf(w), s: i, n: m });
   }
 
@@ -192,6 +206,9 @@ export class PlanetRide {
       P.focus.sit = true;
     }
     P.focus.down = before && r.t > HOP ? () => this.getOff() : null;
+    // 開車以後慢慢爬的那一段最穩：身上有相機的提醒一次可以拍
+    if (!r.told && !before && m === r.m && phase > r.w.C.dwell + 3 && r.t > HOP && !this.photo.active && carried() && this.hand.fast < 7) r.told = teach('rideLens') || true;
+    if (this.photo.active && this.photo.gear) { r.told = true; taught('rideLens'); }
     if (m > r.m && phase > OFF_AFTER) this.getOff();
   }
 
@@ -199,7 +216,19 @@ export class PlanetRide {
     const r = this.me, P = this.player, ch = P.character, G = this.globe;
     if (!r) return;
     this.me = null;
-    if (this.rig) this.rig = this.photo.rig = null;
+    const ph = this.photo;
+    if (this.rig) this.rig = ph.rig = null;
+    // 還舉著相機：接著朝原本看的方向，換回站在地上的拿法
+    if (ph.seat) {
+      if (ph.active && ph.gear) {
+        const d = ph.camera.getWorldDirection(_s);
+        ph.yaw = ph.aimYaw = Math.atan2(-d.x, -d.z);
+        ph.pitch = ph.aimPitch = Math.asin(THREE.MathUtils.clamp(d.y, -1, 1));
+        ph.snapHand = true;
+      }
+      ph.seat = null;
+    }
+    ph.real = null;
     // 站到月台上，臉朝外
     this.seatAt(r.w, r.i, this.world.now(), _p).normalize();
     const at = G.at(_p, {}), to = G.at(r.w.foot(_p, _s), {});
@@ -220,17 +249,28 @@ export class PlanetRide {
       for (const [id, o] of this.others) {
         const g = who.find((w) => w.id === id)?.group;
         if (o.w.line().trainAt(ms, trainOf(o.w, o.i)).m > o.m || !g) { this.others.delete(id); if (g) unsit({ group: g, shadow: shadowOf(g) }); continue; }
-        sitOnCar({ group: g, shadow: shadowOf(g) }, G, o.w, o.i, ms);
+        o.turn += ((this.world.net?.turns.get(id) ?? 0) - o.turn) * (1 - Math.exp(-dt * 8));   // 他拿著相機轉過去了
+        sitOnCar({ group: g, shadow: shadowOf(g) }, G, o.w, o.i, ms, o.turn);
       }
     }
     if (!this.aboard) return;
-    sitOnCar(this.player.character, G, this.me.w, this.me.i, ms);
-    if (this.player.paused) this.mount(ms);
-    else { if (this.rig) this.unmount(); this.aim(dt, ms); }
+    const r = this.me, ph = this.photo, H = this.hand, held = ph.active && !!ph.gear && !ph.studio;
+    sitOnCar(this.player.character, G, r.w, r.i, ms, H.twist());
+    H.follow(r.w.car(r.k, seatOf(r.w, r.i, _p), ms, _m), ms, dt);
+    ph.seat = H;
+    if (held) { this.held = true; this.rig = ph.rig = null; ph.settle(dt); }
+    else if (this.player.paused) this.mount(ms);
+    else { if (this.rig || this.held) this.unmount(); this.aim(dt, ms); }
+    if (ph.active) {
+      H.see();
+      // 手上的相機、畫廊的眼睛看的方向也記下來：近處的角色照這個決定畫不畫，換回坐車鏡頭或換成眼睛時從這裡接
+      this.gaze.copy(this.camera.quaternion);
+      this.view = new THREE.Vector3(0, 1, 0).applyQuaternion(_q.copy(this.globe.q).invert().multiply(this.camera.quaternion));
+    } else ph.real = null;
     this.globe.node.worldToLocal(this.eye.copy(this.camera.position));
   }
 
-  // 坐車時開攝影模式：photo.js 的鏡頭以為自己停在原地，這裡把它架在車上，跟著車走、跟著翻；飛、轉、升降都是相對於車。
+  // 坐車時放出畫廊的眼睛（手上的相機是 leyuan-hold.js）：photo.js 的鏡頭以為自己停在原地，這裡把它架在車上，跟著車走、跟著翻；飛、轉、升降都是相對於車。
   // photo.rig 給 photo.js 把畫面上點到的位置換回它以為的那個座標
   mount(ms) {
     const r = this.me, ph = this.photo, cam = this.camera, node = this.globe.node;
@@ -239,50 +279,31 @@ export class PlanetRide {
     if (!this.rig) {
       // photo.js 的鏡頭不准低於地面、最高六十公尺（在球裡、塔頂都不對）：從坐車鏡頭上一幀的位置接手，搬到離地四公尺，
       // 上面朝哪也照那一幀（地心裡車是側躺的）。差多少記在 rig 裡
-      this.held = !!ph.gear;
       const at = this.view ? node.localToWorld(this.eye.clone()) : ph.pos.clone(), to = at.clone().setY(this.globe.surfaceY(at.x, at.z) + 4);
-      const lean = this.held ? this.leanNow(car) : new THREE.Quaternion().setFromUnitVectors(Y1, this.view ? _s.copy(this.view).applyQuaternion(this.globe.q).normalize() : Y1);
+      const lean = new THREE.Quaternion().setFromUnitVectors(Y1, this.view ? _s.copy(this.view).applyQuaternion(this.globe.q).normalize() : Y1);
       this.rig = new THREE.Matrix4().makeTranslation(at.x, at.y, at.z).multiply(_m.makeRotationFromQuaternion(lean)).multiply(_w.makeTranslation(-to.x, -to.y, -to.z)).invert().multiply(car);
-      // 看的方向也從上一幀接：photo.js 的俯角夾在平地的範圍裡，金在正下方時會被夾歪。地心裡拿著相機一開始就對著金
+      // 看的方向也從上一幀接：photo.js 的俯角夾在平地的範圍裡，金在正下方時會被夾歪
       const dir = this.view ? new THREE.Vector3(0, 0, -1).applyQuaternion(this.gaze) : cam.getWorldDirection(new THREE.Vector3());
-      const k = this.held ? this.asideAt(car) : 0;
-      dir.addScaledVector(_s.setFromMatrixPosition(car).sub(node.position).normalize(), -3 * k);
-      dir.normalize().applyQuaternion(lean.invert());
+      dir.applyQuaternion(lean.invert());
       ph.yaw = ph.aimYaw = Math.atan2(-dir.x, -dir.z);
       ph.pitch = ph.aimPitch = Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1));
       cam.quaternion.setFromEuler(new THREE.Euler(ph.pitch, ph.yaw, 0, 'YXZ'));
-      if (!this.held) {
-        ph.pos.copy(to);
-        ph.ground = to.y - 4;
-        ph.setHeight(4);
-        cam.position.copy(to);
-      }
+      ph.pos.copy(to);
+      ph.ground = to.y - 4;
+      ph.setHeight(4);
+      cam.position.copy(to);
     }
-    if (this.held) {
-      // 手上的相機照角色站在平地算的：搬到坐著的頭那裡；地心裡跟著車側躺，其他地方方向不變
-      const P = this.player, lean = this.leanNow(car);
-      cam.position.x -= P.pos.x; cam.position.z -= P.pos.z; cam.position.y -= P.sh.y + P.character.dims.faceY;
-      cam.position.applyQuaternion(lean).add(this.seatAt(r.w, r.i, ms, _p).applyMatrix4(node.matrixWorld)).addScaledVector(_s.setFromMatrixColumn(car, 1), 1.05);
-      cam.quaternion.premultiply(lean);
-    } else {
-      cam.updateMatrix();
-      _w.copy(car).multiply(_m.copy(this.rig).invert());
-      ph.rig = new THREE.Matrix4().copy(_w).invert();
-      _w.multiply(cam.matrix).decompose(cam.position, cam.quaternion, _s);
-    }
+    cam.updateMatrix();
+    _w.copy(car).multiply(_m.copy(this.rig).invert());
+    ph.rig = new THREE.Matrix4().copy(_w).invert();
+    _w.multiply(cam.matrix).decompose(cam.position, cam.quaternion, _s);
     cam.updateMatrixWorld();
-  }
-
-  asideAt(car) { return this.me.w.aside?.(this.globe.node.worldToLocal(_s.setFromMatrixPosition(car))) ?? 0; }
-  // 平地的上方轉到車上的上方要轉多少：只有地心裡（aside）才跟著車，其他地方是零
-  leanNow(car) {
-    const k = this.asideAt(car);
-    return new THREE.Quaternion().setFromUnitVectors(Y1, _up.setFromMatrixColumn(car, 1).multiplyScalar(k).addScaledVector(Y1, 1 - k).normalize());
   }
 
   unmount() {
     const r = this.me, P = this.player;
     this.rig = this.photo.rig = null;
+    this.held = false;
     if (r.view) { P.camYaw = r.view.yaw; if (P.shoulder) P.shPitch = r.view.pitch; else P.camPitch = r.view.pitch; }
     this.smooth = null;
   }
@@ -359,6 +380,6 @@ export class PlanetRide {
     if (!w || !Number.isInteger(m.s) || m.s < 0 || m.s >= w.seats || !Number.isInteger(m.n)) return;
     const now = w.line().trainAt(this.world.now(), trainOf(w, m.s)).m;
     if (m.n < now - 1 || m.n > now + 1) return;
-    this.others.set(m.id, { w, i: m.s, m: m.n });
+    this.others.set(m.id, { w, i: m.s, m: m.n, turn: this.others.get(m.id)?.turn ?? 0 });
   }
 }
