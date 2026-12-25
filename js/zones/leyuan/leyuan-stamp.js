@@ -37,6 +37,7 @@ export function placeStamps(stand) {
 export class Stamps {
   constructor({ world, player, camera, photo, ambience }) {
     Object.assign(this, { world, player, camera, photo, ambience, globe: world.globe, shared: world.shared.seal, me: null, gold: null, eye: V() });
+    world.sealing = () => !!this.gold;   // 正在補鼻子：坑裡的員工先不喊（leyuan-talk.js）
     const node = world.globe.node, plane = new THREE.PlaneGeometry(1, 1), pad = new THREE.CanvasTexture(padPicture()), tex = glowTexture();
     pad.colorSpace = THREE.SRGBColorSpace;
     // 照片、襯在蓋子裡的樣張、印泥共用一種材質（只差貼圖和顏色）

@@ -38,8 +38,8 @@ const GOODS = {
   },
 };
 const KIND = Object.keys(GOODS);
-// 一排貨：從 x0 擺到 x1
-const shelf = (c, p, i, n, x0, x1, y, z, s = 1) => { for (let k = 0; k < n; k++) c.push(x0 + ((x1 - x0) * k) / Math.max(1, n - 1), y, z + 0.08 * (hash(i, k, 7) - 0.5), { ry: hash(i, k, 8) * 6, s: s * (0.9 + 0.3 * hash(i, k, 9)) }), GOODS[KIND[(i * 5 + k * 2 + Math.floor(k / 3)) % 6]](c, p, i + k), c.pop(); };
+// 一排貨：從 x0 擺到 x1。擺了哪幾種記在 c.goods，顧攤的照著說（leyuan-talk.js）
+const shelf = (c, p, i, n, x0, x1, y, z, s = 1) => { for (let k = 0; k < n; k++) c.push(x0 + ((x1 - x0) * k) / Math.max(1, n - 1), y, z + 0.08 * (hash(i, k, 7) - 0.5), { ry: hash(i, k, 8) * 6, s: s * (0.9 + 0.3 * hash(i, k, 9)) }), GOODS[KIND[(i * 5 + k * 2 + Math.floor(k / 3)) % 6]](c, p, i + k), c.pop(), (c.goods ??= new Set()).add(KIND[(i * 5 + k * 2 + Math.floor(k / 3)) % 6]); };
 // 燈：六面的小燈籠，掛在 (x, y, z) 底下
 const lantern = (c, p, x, y, z, on, r = 0.13) => {
   c.with({ light: on * 0.95, pulse: on ? 0.25 : 0 }, () => c.lathe([[0, y - r * 2.6], [r * 0.6, y - r * 2.5], [r, y - r * 1.5], [r * 0.75, y - r * 0.5]], 6, on > 0.05 ? p.glow : p.wall, { warp: (q) => { q.x += x; q.z += z; } }));

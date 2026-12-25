@@ -221,7 +221,7 @@ export class Cast {
     if (this.me && !act.calm) {
       const a = d.copy(this.me).sub(p), h = a.length();
       if (h < 7) this.near.push(who);
-      if (h < 3.4 && hash(s.id, Math.floor(t / 7 + s.id * 0.37), 3) < 0.45 && (t / 7 + s.id * 0.37) % 1 < 0.34) {
+      if (who.heed || (h < 3.4 && hash(s.id, Math.floor(t / 7 + s.id * 0.37), 3) < 0.45 && (t / 7 + s.id * 0.37) % 1 < 0.34)) {   // heed：正在跟玩家說話
         const x = (a.x * e[0] + a.y * e[1] + a.z * e[2]) / wide, z = (a.x * e[8] + a.y * e[9] + a.z * e[10]) / wide, y = (a.x * e[4] + a.y * e[5] + a.z * e[6]) / tall, to = Math.atan2(x, z);
         if (Math.abs(to) < 1.5) { yaw = to; pitch = -Math.atan2(y - tall, Math.hypot(x, z)); }
       }

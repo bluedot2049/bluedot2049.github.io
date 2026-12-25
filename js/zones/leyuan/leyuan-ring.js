@@ -29,6 +29,8 @@ export function ringBlocks(dir) {
 // 站在月台上（上車的互動鍵）；從位子下車踩到哪
 export const ringNear = (dir) => { const { u, lat } = ringUV(dir); return u > DECK.u0 && u < DECK.u1 + 0.4 && lat > DECK.l0 && lat < DECK.l1; };
 export const ringY = DECK.y;
+// 調度站在樓梯上來的地方，靠街那一側（leyuan-town.js 的 castTown）
+export const ringPost = () => ({ dir: onRoad(ROADS.main, (DECK.u1 - 1.5) / R, DECK.l1 - 0.42, V()), toward: onRoad(ROADS.main, (DECK.u1 - 2.6) / R, DECK.l0, V()), up: DECK.y });
 export const ringFoot = (dir, out) => onRoad(ROADS.main, THREE.MathUtils.clamp(ringUV(dir).u, DECK.u0 + 0.8, DECK.u1 - 0.8) / R, DECK.l0 + 1, out);
 
 const _q = {}, _x = V(), _u = V(), _t = V(), M = new THREE.Matrix4();

@@ -53,6 +53,12 @@ export const carAt = (k, c, ms, out) => frameAt(line().trainAt(ms, k).s - (c + 0
 export const bigNear = (dir) => { const { a, lat } = angleOf(dir); return a > DECK.a0 - 1.5 && a < DECK.a1 + 1.5 && Math.abs(lat) < DECK.l1; };
 export function bigFoot(dir, out) { const side = Math.sign(angleOf(dir).lat) || 1; return out.copy(dir).addScaledVector(Z, (side * (DECK.l0 + 1.1)) / R - dir.dot(Z)).normalize(); }
 
+// 調度站在月台上車頭那一端，靠外側（leyuan-town.js 的 castTown）
+export function bigPost() {
+  const at = (a, l) => new THREE.Vector3().addScaledVector(X, Math.sin(a * RAD)).addScaledVector(Y, Math.cos(a * RAD)).multiplyScalar(Math.cos(l / R)).addScaledVector(Z, Math.sin(l / R));
+  return { dir: at(DECK.a1 - 1.3, 2.9), toward: at(DECK.a1 - 4.5, 0.6), up: DECK.y };
+}
+
 // geos 收合併的灰色零件（paint 上色），inside 收球裡面的（礦車的坑道也在裡面），solids 收擋路的柱子，lamps 收燈（leyuan-planet.js 合併完算進頂點）
 export function buildBig({ geos, inside, solids, lamps, globe, node, material, coarse, clone }) {
   const L = line(), F = new THREE.Matrix4(), up = new THREE.Vector3(0, 1, 0);

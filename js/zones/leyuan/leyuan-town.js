@@ -6,7 +6,8 @@ import * as THREE from 'three';
 import { hash } from '../../npc/crowdkit.js';
 import { line, ringLine, mineLine, FIELD } from './leyuan-line.js';
 import { minePath } from './leyuan-mine.js';
-import { inMouth } from './leyuan-big.js';
+import { inMouth, bigPost } from './leyuan-big.js';
+import { ringPost } from './leyuan-ring.js';
 import { V, R, ROAD, SQUARE, SQUARES, ROADS, onRoad, corner, lampOn } from './leyuan-roads.js';
 import { Clay, PAL, zoneOf, sag } from './leyuan-craft.js';
 import { KINDS, inner } from './leyuan-stalls.js';
@@ -89,7 +90,7 @@ export function buildTown({ geos, solids, lamps, globe }) {
       const on = lampOn(dir), spec = KINDS[kind](i, PAL[zone.id], asleep ? on * 0.25 : on, asleep);
       if (!free(dir, ahead, spec.half[0], spec.half[1], 0.1)) { skipped++; continue; }
       stand(dir, ahead, { ...spec, wide: 0.45 }, asleep ? 0 : on);
-      stalls.push({ a, side, zone: zone.id, kind, keeper: spec.keeper ? LAT + (spec.back ?? 0.1) : 0 });
+      stalls.push({ a, side, zone: zone.id, kind, keeper: spec.keeper ? LAT + (spec.back ?? 0.1) : 0, goods: [...spec.clay.goods ?? []] });
     }
   }
 
@@ -236,17 +237,18 @@ export function buildTown({ geos, solids, lamps, globe }) {
 }
 
 // ---------- 街上的人：站在攤子前的、顧攤的、看表演的、來回走的，清晨是掃地的員工 ----------
+// post 是員工的哪一種、stall 哪一種攤子、goods 櫃台上有什麼、sight 哪一個大東西：說話用（leyuan-talk.js）
 export function castTown({ stalls, show, sights, egg, organ: M, scenes, lantern, spots }) {
   const out = [], open = stalls.filter((s) => s.zone !== 'dawn'), r = ROADS.main;
   const person = (i, zone, staff) => { const h = (k) => hash(i, k, 9); return { h, base: { look: dress(i, zone, staff), tall: 0.88 + 0.3 * h(3), beat: h(4) * 9 } }; };
   // 顧攤的
-  open.forEach((s, i) => { if (!s.keeper) return; const { base } = person(i + 900, s.zone, true); out.push({ ...base, keeper: true, r, lat: s.side * s.keeper, mid: s.a, leg: 0, face: s.side > 0 ? Math.PI / 2 : -Math.PI / 2 }); });
+  open.forEach((s, i) => { if (!s.keeper) return; const { base } = person(i + 900, s.zone, true); out.push({ ...base, keeper: true, post: 'stall', stall: s.kind, goods: s.goods, r, lat: s.side * s.keeper, mid: s.a, leg: 0, face: s.side > 0 ? Math.PI / 2 : -Math.PI / 2 }); });
   // 琴師：站在車上，面向大家（手怎麼按在 leyuan-planet.js 的 busy）
-  { const { base } = person(1120, 'noon', true), at = (z) => V(PLAYER.x, 0, z).applyMatrix4(M).normalize(); out.push({ ...base, tall: 1, keeper: true, plays: true, up: PLAYER.up, dir: at(PLAYER.z), toward: at(PLAYER.z + 1), leg: 0 }); }
+  { const { base } = person(1120, 'noon', true), at = (z) => V(PLAYER.x, 0, z).applyMatrix4(M).normalize(); out.push({ ...base, tall: 1, keeper: true, plays: true, post: 'organ', up: PLAYER.up, dir: at(PLAYER.z), toward: at(PLAYER.z + 1), leg: 0 }); }
   // 攤子前的客人：一兩個一攤，拍照立板前面有人舉著手等
   for (let i = 0; i < 84; i++) {
     const s = open[Math.floor(hash(i, 5, 9) * open.length)], { h, base } = person(i, s.zone);
-    out.push({ ...base, r, lat: s.side * (3.3 - 1.1 * h(6)), mid: s.a + (h(7) * 2.4 - 1.2) / R, leg: 0, face: s.side > 0 ? Math.PI / 2 : -Math.PI / 2, off: (h(8) - 0.5) * 0.9, does: 'buy' });
+    out.push({ ...base, r, lat: s.side * (3.3 - 1.1 * h(6)), mid: s.a + (h(7) * 2.4 - 1.2) / R, leg: 0, face: s.side > 0 ? Math.PI / 2 : -Math.PI / 2, off: (h(8) - 0.5) * 0.9, does: 'buy', stall: s.kind });
   }
   // 帳篷前面看表演的，圍半圈
   for (let i = 0; i < 26; i++) {
@@ -262,7 +264,7 @@ export function castTown({ stalls, show, sights, egg, organ: M, scenes, lantern,
   // 草地上的三個大東西旁邊，各站幾個抬頭看的
   sights.forEach((q, k) => { for (let i = 0; i < 5; i++) {
     const { h, base } = person(i + 1000 + k * 10, zoneOf(q.dir)), a = (i / 5) * 6.28 + h(5), d = q.reach + 1.6 * h(6), ex = V(0, 1, 0).addScaledVector(q.dir, -q.dir.y).normalize(), ez = V().crossVectors(ex, q.dir);
-    out.push({ ...base, dir: q.dir.clone().addScaledVector(ex, (Math.cos(a) * d) / R).addScaledVector(ez, (Math.sin(a) * d) / R).normalize(), toward: q.dir, leg: 0, off: (h(8) - 0.5) * 0.5, does: 'gaze' });
+    out.push({ ...base, dir: q.dir.clone().addScaledVector(ex, (Math.cos(a) * d) / R).addScaledVector(ez, (Math.sin(a) * d) / R).normalize(), toward: q.dir, leg: 0, off: (h(8) - 0.5) * 0.5, does: 'gaze', sight: k });
   } });
   // 來回走的：正午最擠，夜晚其次，黃昏慢慢晃，清晨幾乎沒人；另外兩條路散著走
   const W = [[0, 0.44, 24, 'noon'], [Math.PI, 0.72, 24, 'night'], [Math.PI / 2, 0.93, 22, 'dusk'], [-Math.PI / 2, 1, 20, 'dawn']];
@@ -274,14 +276,16 @@ export function castTown({ stalls, show, sights, egg, organ: M, scenes, lantern,
   // 蛋殼前面兩個，掃碎殼，一直是那幾塊
   [[-2.3, -5.35, 0], [3.2, -5.6, 5]].forEach(([x, z, k], i) => {
     const { base } = person(i + 1100, 'dawn', true), spot = (u, w) => V(u, 0, w).applyMatrix4(egg).normalize();
-    out.push({ ...base, broom: true, dir: spot(x - 0.7, z - 0.35), toward: spot(BITS[k][0] + (i ? 0.6 : 0.2), BITS[k][1]), leg: 0 });
+    out.push({ ...base, broom: true, post: 'egg', dir: spot(x - 0.7, z - 0.35), toward: spot(BITS[k][0] + (i ? 0.6 : 0.2), BITS[k][1]), leg: 0 });
   });
   // 攝影師和等著拍的人，追著飛車拍的人
   out.push(...photographers(scenes), ...waiters(lantern), ...fans(spots));
   // 掃地的員工：一人一段，慢慢往前掃，掃到底回頭
   for (let i = 0; i < 8; i++) {
     const { h, base } = person(i + 800, 'dawn', true);
-    out.push({ ...base, broom: true, r, lat: (i % 2 ? 1 : -1) * (0.7 + 1.6 * h(5)), mid: -Math.PI / 2 + (i - 3.5) * (6.4 / R), half: 2.6 / R, leg: 18 + 6 * h(6), v: 0.25, rest: 3 + 3 * h(7), phase: h(8) * 60 });
+    out.push({ ...base, broom: true, post: 'sweep', r, lat: (i % 2 ? 1 : -1) * (0.7 + 1.6 * h(5)), mid: -Math.PI / 2 + (i - 3.5) * (6.4 / R), half: 2.6 / R, leg: 18 + 6 * h(6), v: 0.25, rest: 3 + 3 * h(7), phase: h(8) * 60 });
   }
+  // 穿心線、環球線月台上的調度；礦車那個在 leyuan-mine.js 的 mineFolk
+  [['big', 'dusk', bigPost()], ['ring', 'noon', ringPost()]].forEach(([post, zone, at], i) => out.push({ ...person(i + 1140, zone, true).base, tall: 1, post, ...at, leg: 0 }));
   return out;
 }

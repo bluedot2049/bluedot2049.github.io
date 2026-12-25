@@ -276,7 +276,7 @@ export function buildPlanet(scene, { coarse = false } = {}) {
   function stepAside(p, dt) {
     if (!lens.me || (!p.real && !p.shy)) return;
     off.copy(dir).multiplyScalar(R).sub(myHead); off.addScaledVector(dir, -off.dot(dir));
-    const d = off.length(), near = d < 1.15 && player0.y < 0.6;
+    const d = off.length(), near = d < 1.15 && Math.abs(player0.y - (p.up ?? 0)) < 0.6;
     if (!near && !p.shy) return;
     p.shy ??= V();
     if (near) off.multiplyScalar(((1.15 - d) * 0.8) / Math.max(d, 0.05)); else off.set(0, 0, 0);
@@ -296,6 +296,7 @@ export function buildPlanet(scene, { coarse = false } = {}) {
       const left = world.portraits?.left(p.shoots) ?? null, doze = p.shoots === 3 && (left === null || (left < 4 && left > 1));
       A.l = -1.15; A.r = left !== null && !doze ? -2.75 + 0.1 * wave : -1.15; A.yaw = 0; A.pitch = doze ? 0.32 + 0.16 * Math.sin(t * 1.1) : 0.2; A.calm = true;
     }
+    else if (p.heed) world.talk.hands(p, A, t);   // 正在跟玩家說話（leyuan-talk.js）
     else if (p.job) world.hugs.hands(p, A, t);
     else if (land?.live && (p.awe || p.to != null)) { A.yaw = 0; A.pitch = -0.08; A.calm = true; }
     else if (p.does === 'chase') spots.hands(p, A, t);
@@ -353,6 +354,7 @@ export function buildPlanet(scene, { coarse = false } = {}) {
       }
       if (p.does === 'chase' && !p.awe) { const o = spots.stance(p, dir, ahead, yaw); yaw = o.yaw; sway = o.sway; bob = o.bob; }
       if (!job) yaw = beastYaw(p, t, dt, yaw);
+      if (!job && world.talk) yaw = world.talk.turn(p, dir, ahead, yaw, dt);
       world.sound?.meet(dir, p, step !== null);
       if (p.up) bob += p.up; else shades.put(globe, dir, p.tall);
       globe.frame(dir, ahead, bob, m4).multiply(RY.makeRotationY(yaw));
@@ -610,7 +612,7 @@ export function buildPlanet(scene, { coarse = false } = {}) {
     update(time, pos, fade, camera) { placeSky(camera, cozy, fireworks.flash); },
     // 相機拍的那一張：淡掉的東西都照原樣。回傳的叫一下就還回去
     bare() { const a = shared.fadeAmt.value, k = a.clone(), m = shared.me.value, w = m.w; a.set(0, 0, 0, 0); m.w = 0; return () => { a.copy(k); m.w = w; }; },
-    figures: cast, seats: L.seats,
+    figures: cast, seats: L.seats, miners,
     stats: () => ({ shown: shown + cast.n, real: cast.n, crowd: L.crowd.length, stalls: L.town.stalls.length, skipped: L.town.skipped, lamps: L.lamps.length, isles: L.town.isles, clouds: L.town.clouds, groups: L.town.groups, show: Fireworks.at(now()) }),
   });
 }
