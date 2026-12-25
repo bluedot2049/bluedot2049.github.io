@@ -1083,6 +1083,7 @@ async function start() {
     s.send = (m) => mp?.share(k, m) ?? false;
     s.peer = (id) => mp?.others.get(id)?.ch ?? null;
     s.id = () => mp?.id ?? '';
+    s.lenses = () => mp?.lenses() ?? [];   // 別人正在拍的鏡頭（樂園的吉祥物會看過去）
   }
 
   // 後製和著色器預先編譯同時進行；載不到就照原本的畫法

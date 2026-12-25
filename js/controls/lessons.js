@@ -74,6 +74,13 @@ const L = {
   chasePan: { acts: ['shutter'], ms: 6000, text: (k) => `${say([k === 'pad' ? '右搖桿' : k === 'touch' ? '拖曳' : '滑鼠', '跟著車轉'])}　邊轉邊按快門，車是清楚的` },
   // 樂園攝影師的紀念照（zones/leyuan/leyuan-portrait.js）：拍完一張還站在那裡的時候
   poseMore: { acts: ['interact'], ms: 5000, text: (k) => say([k === 'touch' ? '點擊「再拍」' : btn(k, 'interact', -1), '再拍一張'], [k === 'pad' ? '左搖桿' : k === 'touch' ? '搖桿' : wasd(), '離開']) },
+  // 樂園跟吉祥物合照（zones/leyuan/leyuan-hug.js）：站到牠旁邊、等快門的時候
+  hugCopy: { acts: ['wheel'], ms: 5000, btn: '#emote-btn', text: (k) => `${say([k === 'touch' ? '點擊發光按鈕' : btn(k, 'wheel', 4), '擺個動作'])}　牠會學你` },
+  // 樂園的紀念章（zones/leyuan/leyuan-stamp.js）：走到印台旁邊、身上沒有樂園的照片；蓋好第一個、還有別張可以蓋、四個顏色蓋滿
+  sealFirst: { acts: [], ms: 5000, text: () => '在樂園拍一張照片　再來蓋章' },
+  sealMore: { acts: [], ms: 6000, text: () => '另外三個廣場也有印台　顏色不一樣' },
+  sealAgain: { acts: ['interact'], ms: 5000, text: (k) => say([k === 'touch' ? '點擊「再蓋」' : btn(k, 'interact', -1), '蓋下一張'], [k === 'pad' ? '左搖桿' : k === 'touch' ? '搖桿' : wasd(), '離開']) },
+  sealGold: { acts: [], ms: 7000, text: () => '鼻子還空著　帶著這張去坐地心礦車' },
   // 洞裡拿到燈以後，跳的那一下改成點燈（zones/dongku/dongku-lamp.js 的 player.jumpAs；手機那顆印章換成「燈」）
   lamp: { acts: [], ms: 5000, btn: '#jump-btn', text: (k) => say([k === 'touch' ? '點擊發光按鈕' : btn(k, 'jump', 3), '點燈']) },
   // 觸控和滑鼠都是拖曳，記同一個；手把是右搖桿，另外記

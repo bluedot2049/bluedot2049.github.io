@@ -54,6 +54,7 @@ vGone = gid < .5 ? 0. : dot(fadeAmt, vec4(lessThan(abs(fadeIds - gid), vec4(.5))
 if (me.w > 0.) {   // 街上的人站到鏡頭和玩家中間：整個人淡掉，越靠近鏡頭淡得越乾淨
   vec3 c = (modelViewMatrix * instanceMatrix * vec4(0., .75, 0., 1.)).xyz, p = (viewMatrix * vec4(me.xyz, 1.)).xyz; float k = clamp(dot(c, p) / dot(p, p), 0., 1.);
   vGone = max(vGone, mix(1.01, .84, smoothstep(.15, .6, k)) * (1. - smoothstep(.55, .92, length(c - p * k))) * (1. - smoothstep(.93, 1., k)));
+  if (me.w > 1.5) vGone = max(vGone, 1.01 * (1. - smoothstep(1.5, 2.2, length(c))));   // 站好等人拍的時候：擠到鏡頭邊的也淡掉
 }
 #endif`;
 const WHERE = `#include <project_vertex>

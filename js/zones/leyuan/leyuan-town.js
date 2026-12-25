@@ -21,6 +21,7 @@ import { placeBooths } from './leyuan-snap.js';
 import { placeScenes, inView, photographers } from './leyuan-portrait.js';
 import { placeLantern, atLantern, waiters } from './leyuan-strip.js';
 import { placeSpots, atSpots, fans } from './leyuan-spots.js';
+import { placeStamps } from './leyuan-stamp.js';
 
 const LAT = 4.75;                                 // 攤子離街中間多遠（櫃台貼著路邊，手機直拿才看得到兩邊）
 const SLOTS = [14, 19, 24, 29];                   // 一段街上的攤位離廣場中心幾公尺，兩個方向、街的兩側都有
@@ -72,6 +73,8 @@ export function buildTown({ geos, solids, lamps, globe }) {
   const lantern = placeLantern(stand, lamps);
   // 拍飛車的三個位置：空畫框、風車、曬衣繩（leyuan-spots.js）
   const spots = placeSpots({ stand, free, geos, globe });
+  // 四個廣場的印泥盒（leyuan-stamp.js）
+  const stamps = placeStamps(stand);
 
   // ---------- 攤子 ----------
   const stalls = [];
@@ -229,7 +232,7 @@ export function buildTown({ geos, solids, lamps, globe }) {
     if (clear(q) < 4.5) continue;
     stand(dir, ahead, { clay: skyLamp(k, dusk ? 'dusk' : 'night', Math.max(0.75, lampOn(dir))), up });
   }
-  return { stalls, skipped, show, sights, isles, clouds, groups, egg, organ: pipeOrgan, booths, scenes, lantern, spots };
+  return { stalls, skipped, show, sights, isles, clouds, groups, egg, organ: pipeOrgan, booths, scenes, lantern, spots, stamps };
 }
 
 // ---------- 街上的人：站在攤子前的、顧攤的、看表演的、來回走的，清晨是掃地的員工 ----------
@@ -254,7 +257,7 @@ export function castTown({ stalls, show, sights, egg, organ: M, scenes, lantern,
   // 等吉祥物的：站在牠前面半圈，牠在就看牠，不在就東張西望。清晨那邊沒有人等
   SPOTS.slice(0, 3).forEach((s, k) => { for (let i = 0; i < 5; i++) {
     const { h, base } = person(i + 1060 + k * 10, s.id), a = (i / 4 - 0.5) * 2.5 + 0.2 * (h(5) - 0.5), d = 2.25 + 0.8 * h(6), way = Math.sign(s.lat);
-    out.push({ ...base, tall: i % 2 ? 0.72 + 0.1 * h(3) : base.tall, r, fan: true, mid: k * Math.PI / 2 + (s.du + Math.sin(a) * d) / R, lat: s.lat - way * Math.max(0.6, Math.cos(a)) * d, leg: 0, face: way > 0 ? Math.PI / 2 : -Math.PI / 2 });
+    out.push({ ...base, tall: i % 2 ? 0.72 + 0.1 * h(3) : base.tall, r, fan: true, at: k, n: i, mid: k * Math.PI / 2 + (s.du + Math.sin(a) * d) / R, lat: s.lat - way * Math.max(0.6, Math.cos(a)) * d, leg: 0, face: way > 0 ? Math.PI / 2 : -Math.PI / 2 });
   } });
   // 草地上的三個大東西旁邊，各站幾個抬頭看的
   sights.forEach((q, k) => { for (let i = 0; i < 5; i++) {

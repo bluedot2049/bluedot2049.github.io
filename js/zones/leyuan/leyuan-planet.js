@@ -234,12 +234,12 @@ export function buildPlanet(scene, { coarse = false } = {}) {
   const uvOf = (d, o) => { o.u = Math.atan2(d.x, d.z) * R; o.lat = Math.asin(THREE.MathUtils.clamp(d.y, -1, 1)) * R; return o; };
   function giveWay(p, t, dt) {
     if (Math.abs(uvOf(dir, street).lat) > 2.6) { p.lane = null; return 0; }
-    const k = parade.lane(street.u);
-    if (k === 0 && p.lane == null) return 0;
-    const side = Math.sign(p.lane ?? street.lat) || 1, want = Math.abs(street.lat) >= 2.35 * k ? street.lat : 2.35 * k * (Math.sign(street.lat) || side);
+    const k = parade.lane(street.u), by = k < 0.3 && p.leg ? world.hugs?.around(street, p) ?? null : null;   // 有人在合照：從拿相機的人後面、牠的背後繞過去
+    if (k === 0 && by === null && p.lane == null) return 0;
+    const side = Math.sign(p.lane ?? street.lat) || 1, want = by ?? (Math.abs(street.lat) >= 2.35 * k ? street.lat : 2.35 * k * (Math.sign(street.lat) || side));
     p.lane = p.lane == null || t - p.laneT > 0.5 ? want : p.lane + THREE.MathUtils.clamp(want - p.lane, -1.7 * dt, 1.7 * dt);
     p.laneT = t;
-    if (k === 0 && Math.abs(p.lane - street.lat) < 0.03) p.lane = null; else onRoad(ROADS.main, street.u / R, p.lane, dir);
+    if (k === 0 && by === null && Math.abs(p.lane - street.lat) < 0.03) p.lane = null; else onRoad(ROADS.main, street.u / R, p.lane, dir);
     return k;
   }
   // 白獸來的時候（leyuan-beast.js）：附近來回走的人停下來，散掉以後快步補回原本的時刻；站著的、停下來的轉過去看
@@ -296,6 +296,7 @@ export function buildPlanet(scene, { coarse = false } = {}) {
       const left = world.portraits?.left(p.shoots) ?? null, doze = p.shoots === 3 && (left === null || (left < 4 && left > 1));
       A.l = -1.15; A.r = left !== null && !doze ? -2.75 + 0.1 * wave : -1.15; A.yaw = 0; A.pitch = doze ? 0.32 + 0.16 * Math.sin(t * 1.1) : 0.2; A.calm = true;
     }
+    else if (p.job) world.hugs.hands(p, A, t);
     else if (land?.live && (p.awe || p.to != null)) { A.yaw = 0; A.pitch = -0.08; A.calm = true; }
     else if (p.does === 'chase') spots.hands(p, A, t);
     else if (p.keeper) { if (h < 0.3) A.r = -2.5 + 0.3 * wave; else A.l = A.r = -0.75; }
@@ -336,9 +337,13 @@ export function buildPlanet(scene, { coarse = false } = {}) {
       }
       if (p.dir) { dir.copy(p.dir); ahead.copy(p.toward).sub(p.dir); } else onRoad(p.r, a, p.lat, dir, ahead);
       if (dir.dot(top) < lim) continue;
+      // 有人在跟吉祥物合照：排隊的人讓到旁邊，輪到的那個拿著相機站到前面（leyuan-hug.js）
+      const job = p.fan ? world.hugs?.stance(p, dt) ?? null : null;
+      if (job) { onRoad(ROADS.main, job.u / R, job.lat, dir, ahead); yaw = job.yaw; bob = job.bob; sway = job.sway; }
       const k = p.keeper ? 0 : giveWay(p, t, dt);
-      if (!p.keeper) stepAside(p, dt);
-      if (p.r === ROADS.main && !p.leg && !p.keeper) {
+      if (world.hugs?.next && !p.job?.mine && world.hugs.inWay(dir)) continue;
+      if (!p.keeper && !job) stepAside(p, dt);
+      if (!job && p.r === ROADS.main && !p.leg && !p.keeper) {
         // 站著的：隊伍來了轉過來看，等吉祥物的看牠
         see = !!p.fan && moles.nearest(street.u, street.lat, p.beat, fan);
         const want = see ? Math.atan2(fan.lat, fan.u) : k > 0.5 && p.beat > 1.6 ? -Math.sign(street.lat) * Math.PI / 2 + 0.3 * (p.beat / 4.5 - 1) : p.fan ? p.face + 1.1 * Math.sin(t * 0.21 + p.beat * 3) : yaw;
@@ -347,12 +352,12 @@ export function buildPlanet(scene, { coarse = false } = {}) {
         if (k > 0.6 && p.beat < 3.4) bob = 0.09 * Math.abs(Math.sin((t + p.beat) * 4.2));
       }
       if (p.does === 'chase' && !p.awe) { const o = spots.stance(p, dir, ahead, yaw); yaw = o.yaw; sway = o.sway; bob = o.bob; }
-      yaw = beastYaw(p, t, dt, yaw);
+      if (!job) yaw = beastYaw(p, t, dt, yaw);
       world.sound?.meet(dir, p, step !== null);
       if (p.up) bob += p.up; else shades.put(globe, dir, p.tall);
       globe.frame(dir, ahead, bob, m4).multiply(RY.makeRotationY(yaw));
       if (p.broom) brooms.setMatrixAt(nb++, m4);
-      if (p.does === 'chase') spots.hold(p, m4);
+      if (p.does === 'chase') spots.hold(p, m4); else if (job?.sway) world.hugs.grip(p, m4.multiply(RZ.makeRotationZ(sway))), (sway = 0); else if (job) world.hugs.grip(p, m4);
       m4.multiply(RZ.makeRotationZ(sway)).multiply(S.makeScale(1, p.tall, 1));
       busy(p, t, k, see);
       if (step !== null) { ACT.step = step; ACT.w = 1; ACT.stride = p.stride ??= stride(p.v, p.tall); }
@@ -362,8 +367,8 @@ export function buildPlanet(scene, { coarse = false } = {}) {
     const seen = (d) => d.dot(top) > lim, tallSeen = Math.cos(Math.min(Math.PI, Math.acos(R / (R + h)) + Math.acos(R / (R + 5.5)) + 0.05));
     parade.place(t, { seen: (d) => d.dot(top) > tallSeen, shades, figures, litAt, camera, broom: (M) => brooms.setMatrixAt(nb++, M) });
     moles.den = land;
-    moles.lens = moles.eye?.() ?? null;
-    moles.update(t, dt, { me: moles.me?.() ?? null, lane: (u) => parade.lane(u), balloon: (u) => parade.balloon(u), seen, shades, litAt });
+    moles.eyes = world.hugs?.eyes() ?? [];
+    moles.update(t, dt, { me: world.hugs?.where() ?? null, lane: (u) => parade.lane(u), balloon: (u) => parade.balloon(u), seen, shades, litAt });
     steam.place(t, (d) => d.dot(top) > tallSeen);
     // 摩天輪、升降塔上坐著的
     if (!local || eye.length() > R) for (const p of L.seats) figures.put(p.at(t, m6), p.look, 0.15, p, SEATED);
@@ -381,7 +386,7 @@ export function buildPlanet(scene, { coarse = false } = {}) {
   const fading = [0, 1, 2, 3].map(() => ({ id: 0, k: 0 })), seg = [V(), V()];
   function fadeNear(camera, pos, dt) {
     seg[0].copy(camera.position); seg[1].copy(pos).y += 0.9;
-    shared.me.value.set(pos.x, pos.y + 0.9, pos.z, world.ride?.aboard ? 0 : 1);
+    shared.me.value.set(pos.x, pos.y + 0.9, pos.z, world.ride?.aboard ? 0 : world.posing ? 2 : 1);
     for (const p of seg) node.worldToLocal(p);
     const want = new Map();
     if (!world.ride?.aboard) for (const o of [...nearby(), ...parade.boxes, ...moles.boxes]) {
@@ -564,17 +569,17 @@ export function buildPlanet(scene, { coarse = false } = {}) {
     placeAt(x, z) { globe.dirAt(x, z, probe); return places.find((s) => s.dir.dot(probe) > Math.cos(SQUARE / globe.R)) || null; },
     walkable, findWalkable, findPath, groundY, camFloor: (x, z) => globe.surfaceY(x, z),
     setCurrentRoom() {},
-    globe, now, ferry, ride: null, net, way, beastLand: land, shared: { coaster: {}, mole: {}, portrait: {}, strip: {} }, moles, parade, cast: L.crowd, judges: [moles.judge, parade.judge, spots.judge], spots,
+    globe, now, ferry, ride: null, net, way, beastLand: land, shared: { coaster: {}, mole: {}, portrait: {}, strip: {}, seal: {} }, moles, parade, cast: L.crowd, judges: [moles.judge, parade.judge, spots.judge], spots,
     skip: 0,   // 測試時把時刻往前撥幾毫秒
     // 聲音要知道的（leyuan-sound.js；sound 是 zone-leyuan.js 放進來的，每幀告訴它誰在旁邊）
-    booths: L.town.booths, scenes: L.town.scenes, lantern: L.town.lantern, stuff: material, fresh: () => townMaterial(shared), riders: passengers,   // 取照亭、車上的住民（leyuan-snap.js）
+    booths: L.town.booths, scenes: L.town.scenes, lantern: L.town.lantern, stamps: L.town.stamps, stuff: material, fresh: () => townMaterial(shared), riders: passengers,   // 取照亭、車上的住民（leyuan-snap.js）
     town: L.town, organ: { M: L.town.organ }, fireworks, sound: null,
     // 這一幀先滾球，再擺路人（zone 的 walkers，排在鏡頭定案之後、裝置和互動鍵之前）
     crowd: {
       performing: true,
       update(dt, player) {
         // 花車經過，站在街中間的人被帶到旁邊；走進吉祥物身體裡的被推開
-        if (!world.ride?.me && !player.boarding && player.pos.y < 0.5) {
+        if (!world.ride?.me && !world.posing && !player.boarding && player.pos.y < 0.5) {
           const at = uvOf(globe.dirAt(player.pos.x, player.pos.z, probe), street), side = parade.nudge(at.u, at.lat, dt), to = side !== null ? { u: at.u, lat: side } : moles.nudge(at.u, at.lat, dt);
           if (to) { globe.at(onRoad(ROADS.main, to.u / R, to.lat, probe), flatAt); if (walkable(flatAt.x, flatAt.z)) { player.pos.x = flatAt.x; player.pos.z = flatAt.z; } }
         }

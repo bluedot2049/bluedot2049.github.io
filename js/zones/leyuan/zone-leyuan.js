@@ -12,6 +12,8 @@ import { Portraits } from './leyuan-portrait.js';
 import { Strips } from './leyuan-strip.js';
 import { ParkTint } from './leyuan-hold.js';
 import { Chase } from './leyuan-chase.js';
+import { Hugs } from './leyuan-hug.js';
+import { Stamps } from './leyuan-stamp.js';
 
 // 大晴天不加霧，只調一點點對比
 export const grade = { linear: 1, density: 0, desat: 0, cool: 0, contrast: 1.04, vivid: 0, glow: 1, shadow: '#1d232b' };
@@ -41,9 +43,9 @@ export function crowd({ scene, world, shadowTex, ambience }) {
   return { walkers: [riders] };
 }
 
-// 上車、坐一圈、下車，別的玩家坐哪；飛車經過時拍的照片、取照亭（排在飛車後面：人在車上擺好了才拍）；廣場上攝影師的紀念照；跟吉祥物合照；站在地上追著車拍
+// 上車、坐一圈、下車，別的玩家坐哪；飛車經過時拍的照片、取照亭（排在飛車後面：人在車上擺好了才拍）；廣場上攝影師的紀念照；跟吉祥物合照；四個廣場的紀念章；站在地上追著車拍
 export function fixtures({ world, player, camera, photo, openPhoto, ambience }) {
-  if (world.globe) return { ride: new PlanetRide({ world, player, camera, photo }), snap: new Snaps({ world, player, camera, photo, openPhoto }), portrait: new Portraits({ world, player, camera, photo, ambience }), strip: new Strips({ world, player, camera, photo, ambience }), mole: world.moles.meet({ world, player, camera, photo }), tint: new ParkTint({ world, player }), chase: new Chase({ world, player, photo }) };
+  if (world.globe) return { ride: new PlanetRide({ world, player, camera, photo }), snap: new Snaps({ world, player, camera, photo, openPhoto }), portrait: new Portraits({ world, player, camera, photo, ambience }), strip: new Strips({ world, player, camera, photo, ambience }), mole: new Hugs({ world, player, camera, photo, ambience }), seal: new Stamps({ world, player, camera, photo, ambience }), tint: new ParkTint({ world, player }), chase: new Chase({ world, player, photo }) };
   return { ride: new Ride({ world, player, camera }) };
 }
 

@@ -22,8 +22,9 @@ export function silhouetteOf(L) {
   const hat = HOODED.includes(one) || L.hat === 'none' ? null : L.hat;
   const robe = !one && (L.bottom === 'robe' || L.bottom === 'skirt' || L.bottom === 'tutu' || L.bottom === 'hakama');
   const cape = !one && ['cape', 'cloak', 'raincoat', 'mino', 'haori'].includes(L.outer);
-  const top = one ? col(L.oneC) : col(L.topC);
-  const bot = one ? col(L.oneC) : col(L.botC);
+  const suit = one === 'mole' ? '#3f8f9c' : col(L.oneC);   // 布偶裝的毛色是固定的（clothes.js 的 MOLE）
+  const top = one ? suit : col(L.topC);
+  const bot = one ? suit : col(L.botC);
   const out = !one && L.outer !== 'none' ? col(L.outC) : null;
   return {
     hat: hat ? HAT_SHAPE[hat] || 'cap' : null,

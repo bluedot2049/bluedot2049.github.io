@@ -2529,7 +2529,7 @@ export class PhotoMode {
     const pola = g?.instant ? { ...newRoute(), ...(this.memoOn && g.memo ? { memo: 1 } : {}), ...(lucky ? { rare: 1 } : {}) } : null;
     // 抽中十周年：吐完片，小喇叭彈企業旋律，旁邊的人也聽得到
     if (lucky) setTimeout(() => { this.say('rare', 0.42); this.onShot?.('r'); }, 900);
-    out.toBlob((blob) => { if (blob) addPhoto(blob, { name: `煉金畫廊-${stamp()}.jpg`, cam, ...(rare && { rare }), ...(seen && { seen }), ...(pola && { pola }) }); }, 'image/jpeg', 0.92);
+    out.toBlob((blob) => { if (blob) addPhoto(blob, { name: `煉金畫廊-${stamp()}.jpg`, cam, at: document.documentElement.dataset.zone, ...(rare && { rare }), ...(seen && { seen }), ...(pola && { pola }) }); }, 'image/jpeg', 0.92);
   }
 
   // 魚眼照片：彎的時候中間會放大 fo / fs 倍，原圖先畫成那麼大中間才不會糊。

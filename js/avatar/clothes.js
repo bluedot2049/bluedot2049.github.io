@@ -14,6 +14,8 @@ const WHITE = '#f4f2ec', BLACK = '#1e1c1e', DARK = '#3a2414', GOLD = '#d4a54a', 
 const BANANA = '#f0d040', SUIT = '#e8eaee';
 // BLUEDOT 太空衣（使用者插畫的太空人，參考圖 design/bluedot/）：白、接縫的淺灰、面板的米灰，插畫的線是深紫，這裡拿來當面板、腰帶的描邊
 const BD = { suit: '#f3f2ee', seam: '#d4d1ce', panel: '#e6e3de', ink: '#4a3a50' };
+// 小坑的布偶裝：顏色照樂園那隻吉祥物（zones/leyuan/leyuan-mole.js）
+const MOLE = { fur: '#3a8593', fur2: '#58a7b0', belly: '#f9e2c2', pink: '#f08d7c', helm: '#dc4a38', rim: '#b8322c', trim: '#f3a25e', dark: '#1b2f3d', cream: '#fff3df', lamp: '#fff0c4' };
 const hex = (n) => '#' + n.toString(16).padStart(6, '0');
 const mix = (a, b, t) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), t).getHexString();
 const col = (i) => hex(CLOTH[i]);
@@ -47,7 +49,7 @@ const COAT = {
 };
 const SUIT_COAT = [[0.3, 0.8, 0.25, 0.18]];
 // 光溜溜：爛熊（looks.js 的 bean 種族）頭身一體的整顆身體，形狀在 lanxiong.js（Gemini 做的）。BEAR_SHELL 是它在每個高度多寬，背包、腰包照它擺
-const ONE_COAT = { dino: SUIT_COAT, panda: SUIT_COAT, astronaut: SUIT_COAT, banana: [[0.08, 0.8, 0.26, 0.2]], yukata: [[0.08, 0.8, 0.27, 0.17]],
+const ONE_COAT = { dino: SUIT_COAT, panda: SUIT_COAT, astronaut: SUIT_COAT, mole: SUIT_COAT, banana: [[0.08, 0.8, 0.26, 0.2]], yukata: [[0.08, 0.8, 0.27, 0.17]],
   fur: BEAR_SHELL, bluedot: [[0.3, 0.8, 0.25, 0.215]] };
 
 // 身上最外層在 y 高度離中線多遠（前後一樣）。領帶、項鍊、背包、腰包照它擺，穿了斗篷、蓑衣也不會埋進去。
@@ -354,7 +356,7 @@ function outer(k, L, W, P) {
 // 穿了就蓋掉上衣、下身和外套。袖子、腿的顏色另外看 ONE_SLEEVE 和 ONE_LEG
 
 export { HOODED };
-const ONE_LEG = { dino: 'one', panda: BLACK, banana: BANANA, astronaut: SUIT, bluedot: BD.suit };
+const ONE_LEG = { dino: 'one', panda: BLACK, banana: BANANA, astronaut: SUIT, bluedot: BD.suit, mole: MOLE.fur };
 
 function onepiece(k, L, W, P) {
   const rr = (y, r0, r1, y0 = 0.08) => lerp(r0, r1, (y - y0) / (0.8 - y0));
@@ -375,6 +377,18 @@ function onepiece(k, L, W, P) {
       suit(WHITE);
       tube(k, 0.66, 0.81, sr(0.66) + 0.004, 0.184 * W, BLACK, BLACK);
       k.ball(0.06, WHITE, 0, 0.34, -sr(0.34) - 0.02);
+      break;
+    case 'mole':
+      suit(MOLE.fur);
+      k.ball(0.165 * W, MOLE.belly, 0, 0.5, 0.125 * W, { sy: 1.25, sz: 0.55 });
+      // 背後的拉鍊拉到底，頭一顆橘的
+      for (let y = 0.36; y < 0.7; y += 0.05) k.box(0.026, 0.026, 0.014, MOLE.cream, 0, y, -sr(y) - 0.004);
+      k.box(0.034, 0.05, 0.016, MOLE.trim, 0, 0.72, -sr(0.72) - 0.008);
+      // 領巾：紅橘相間的一圈，前面一個尖角。自己另外戴了脖子上的東西就不畫
+      if (L.neck === 'none') {
+        for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; k.box(0.11 * W, 0.075, 0.04, i % 2 ? MOLE.helm : MOLE.trim, Math.sin(a) * 0.19 * W, 0.775, Math.cos(a) * 0.19 * W, { ry: a }); }
+        k.cone(0.09, 0.15, MOLE.helm, 0, 0.7, sr(0.7) + 0.03, { rx: Math.PI, sz: 0.3 });
+      }
       break;
     case 'banana': {
       const [[, , b0, b1]] = ONE_COAT.banana;
@@ -468,9 +482,9 @@ function onepiece(k, L, W, P) {
 // 連身裝的頭套：罩住後腦和兩側，前面開一個洞露出臉。原點在脖子，跟頭一起縮放。
 // 頭比頭套大的種族（looks.js 的 hood: false）不戴，頭套掛在背後看不到
 export function hood(k, L, race) {
-  if (!['dino', 'panda', 'banana'].includes(L.one) || race.hood === false) return;
+  if (!['dino', 'panda', 'banana', 'mole'].includes(L.one) || race.hood === false) return;
   const [cy, R] = Array.isArray(race.hood) ? race.hood : [race.top - 0.12, 0.24 * race.hs];
-  const c = L.one === 'dino' ? col(L.oneC) : L.one === 'panda' ? WHITE : BANANA;
+  const c = L.one === 'dino' ? col(L.oneC) : L.one === 'panda' ? WHITE : L.one === 'mole' ? MOLE.fur : BANANA;
   k.add(new THREE.SphereGeometry(R, 12, 8, Math.PI * 0.75, Math.PI * 1.5, 0, Math.PI * 0.82), c, 0, cy, -0.02);
   k.torus(R * 0.7, 0.025, Math.PI * 2, c, 0, cy, R * 0.68);
   switch (L.one) {
@@ -488,6 +502,26 @@ export function hood(k, L, race) {
         k.cone(0.04, 0.09, col(L.oneC2), 0, cy + Math.sin(a) * R, Math.cos(a) * R - 0.02, { rx: a - Math.PI / 2 });
       }
       break;
+    case 'mole': {
+      // 牠的臉在自己的臉上面：眼睛、往前伸的鼻子、十一瓣的星；頂上紅色礦工帽，正面一盞燈
+      const y = cy + R * 0.84, z = R * 0.62, tip = R * 1.22, n = R / 0.26;
+      k.add(new THREE.SphereGeometry(R, 6, 3, Math.PI * 0.22, Math.PI * 0.56, 0, Math.PI * 0.27), MOLE.fur, 0, cy, -0.02);   // 帽簷和臉的洞中間那一塊
+      k.add(new THREE.CylinderGeometry(R * 0.16, R * 0.4, tip - z, 8), MOLE.fur2, 0, y + R * 0.02, (z + tip) / 2, { rx: Math.PI / 2 - 0.08 });
+      for (let i = 0; i < 11; i++) { const a = Math.PI / 2 + (i / 11) * Math.PI * 2, r = R * (i % 2 ? 0.27 : 0.33); rod(k, [0, y + R * 0.06, tip], [Math.cos(a) * r, y + R * 0.06 + Math.sin(a) * r, tip + 0.02 * n], 0.014 * n, MOLE.pink, { r2: 0.017 * n, seg: 5 }); }
+      k.ball(R * 0.14, '#ffd0c0', 0, y + R * 0.06, tip + 0.012 * n, { sz: 0.6 });
+      for (const s of [-1, 1]) {
+        k.ball(0.032 * n, MOLE.dark, s * R * 0.47, y + R * 0.1, z * 1.03);
+        k.rock(0.011 * n, MOLE.cream, s * R * 0.47 + 0.01 * n, y + R * 0.15, z * 1.03 + 0.028 * n);
+        k.ball(0.03 * n, MOLE.pink, s * R * 0.64, y - R * 0.1, z * 0.94, { sz: 0.5 });
+      }
+      const h = cy + R * 1.02;
+      k.cyl(R * 0.98, R * 1.02, 0.022 * n, MOLE.rim, 0, h, 0, { rx: -0.1, sz: 1.06 }, 14);
+      k.add(new THREE.SphereGeometry(R * 0.86, 12, 5, 0, Math.PI * 2, 0, Math.PI / 2), MOLE.helm, 0, h, -0.01, { rx: -0.1, sy: 0.72 });
+      k.torus(R * 0.86, 0.018 * n, Math.PI, MOLE.trim, 0, h, -0.01, { ry: Math.PI / 2, rx: 0, sy: 0.74 });
+      k.cyl(0.05 * n, 0.055 * n, 0.05 * n, MOLE.dark, 0, h + R * 0.3, R * 0.82, { rx: Math.PI / 2 - 0.25 }, 9);
+      k.ball(0.042 * n, MOLE.lamp, 0, h + R * 0.31, R * 0.82 + 0.026 * n, { sz: 0.5 });
+      break;
+    }
     case 'panda':
       for (const s of [-1, 1]) k.ball(0.07, BLACK, s * R * 0.6, cy + R * 0.8, -0.03);
       break;
@@ -749,7 +783,7 @@ export function scarfTail(L, W) {
 
 // 袖子：long 長袖、short 短袖、none 露出手臂、wide 和服那種垂下來的大袖子
 function sleeveOf(L, P) {
-  if (L.one !== 'none') return { dino: ['long', P.one], panda: ['long', BLACK], banana: ['long', BANANA], astronaut: ['long', SUIT], yukata: ['wide', P.one], fur: ['none', P.skin], bluedot: ['long', BD.suit] }[L.one];
+  if (L.one !== 'none') return { dino: ['long', P.one], panda: ['long', BLACK], banana: ['long', BANANA], astronaut: ['long', SUIT], mole: ['long', MOLE.fur], yukata: ['wide', P.one], fur: ['none', P.skin], bluedot: ['long', BD.suit] }[L.one];
   if (OUTER_SLEEVE[L.outer]) return [OUTER_SLEEVE[L.outer], P.out];
   return [TOP_SLEEVE[L.top] || 'long', L.top === 'armor' ? METAL : P.top];
 }
@@ -776,6 +810,12 @@ export function armGeo(L, W, skin, armSide = 1) {
     } else {
       cap(c, r);
       if (type === 'wide') k.box(0.1, 0.24, 0.16, c, 0, -0.2, -0.03);
+    }
+    // 布偶裝的大手掌：粉紅色，四根爪子
+    if (L.one === 'mole') {
+      k.ball(0.066, MOLE.pink, 0, -0.33, 0.004, { sy: 1.05, sz: 0.85 });
+      for (let i = 0; i < 4; i++) k.cone(0.012, 0.045, MOLE.cream, 0, -0.392 + 0.008 * Math.abs(i - 1.5), (i - 1.5) * 0.026, { rx: Math.PI - (i - 1.5) * 0.28 });
+      return;
     }
     k.rock(0.055, skin, 0, -0.33, 0);
   });
@@ -1021,9 +1061,10 @@ export function wingGeo(L, side) {
 // 尾巴：y 是身體座標（短腿的種族照 character.js 換過），披了披風長在披風外面
 export const tailAt = (W, y = 0.32, cape = null) => [0, y, -Math.max(0.22 * W, cape ? cape(y, 0) + 0.02 : 0)];
 export function tailGeo(L, skin) {
-  const dino = L.one === 'dino';
-  if (!dino && !(L.one === 'none' && L.back === 'tail')) return null;
+  const dino = L.one === 'dino', mole = L.one === 'mole';
+  if (!dino && !mole && !(L.one === 'none' && L.back === 'tail')) return null;
   return build((k) => {
+    if (mole) { rod(k, [0, 0, 0], [0, -0.05, -0.13], 0.024, MOLE.pink, { r2: 0.034 }); rod(k, [0, -0.05, -0.13], [0, 0.02, -0.24], 0.01, MOLE.pink, { r2: 0.024 }); return; }
     if (dino) {
       const c = col(L.oneC);
       rod(k, [0, 0, 0], [0, -0.22, -0.42], 0.025, c, { r2: 0.12, seg: 8 });

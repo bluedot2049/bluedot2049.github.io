@@ -56,6 +56,7 @@ export const NOTES = {
   'hand:teacup': '茶喝完了　杯子還在',
   'hand:squid': '一串十隻腳　可以數',
   'back:fishpouch': '聞起來像海　過幾天就不會了',
+  'one:mole': '穿上以後　牠會假裝沒看到你',
   'back:gembox': '頭版的獎品　報社說盒子比較重要',
 
   // 月球：企業官腔，公司很有禮貌地不在乎員工

@@ -30,7 +30,7 @@
   const SETS = {
     hathair: { rows: ids('hair'), cols: ids('hat'), look: (r, c) => ({ ...base(), hair: r, hat: c }), frame: 'head', views: ['front', 'side'] },
     racehat: { rows: RACES.map((r) => r.id), cols: ids('hat'), look: (r, c) => ({ ...base(), race: r, skin: RACES.find((x) => x.id === r).skin ?? 0, hat: c }), frame: 'head', views: ['front', 'side'] },
-    hood: { rows: [...ids('hair').map((h) => 'hair:' + h), ...RACES.filter((r) => r.id !== 'human').map((r) => 'race:' + r.id)], cols: ['dino', 'panda', 'banana', 'astronaut'],
+    hood: { rows: [...ids('hair').map((h) => 'hair:' + h), ...RACES.filter((r) => r.id !== 'human').map((r) => 'race:' + r.id)], cols: ['dino', 'panda', 'banana', 'astronaut', 'mole'],
       look: (r, c) => { const [k, v] = r.split(':'), L = { ...base(), one: c }; if (k === 'hair') L.hair = v; else { L.race = v; L.skin = RACES.find((x) => x.id === v).skin ?? 0; } return L; }, frame: 'head', views: ['front', 'side'] },
     outerback: { rows: ids('outer'), cols: ids('back'), look: (r, c) => ({ ...base(), outer: r, back: c }), frame: 'body', views: ['front', 'back'] },
     outerneck: { rows: ids('outer'), cols: ids('neck'), look: (r, c) => ({ ...base(), outer: r, neck: c }), frame: 'body', views: ['front', 'side'] },

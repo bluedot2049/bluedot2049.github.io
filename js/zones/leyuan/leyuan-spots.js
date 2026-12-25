@@ -267,14 +267,16 @@ export class Spots {
     A.pitch = clamp(-el, -0.6, 0.5) * k + (0.36 * check + (p.giddy > 0.25 ? 0.2 * wave * p.giddy : 0)) * (1 - k);
     if (!k && !check) { A.yaw = 0.35 * Math.sin(t * 0.4 + p.beat); A.pitch = tau < -q.up && tau > -q.up - 6 ? -0.3 : 0; }
   }
-  // 手上的相機。M 是這個人的擺法（還沒照身高縮）
+  // 手上的相機。M 是這個人的擺法（還沒照身高縮）；回傳相機的擺法
   hold(p, M) {
     if (p.role === 'kid' || p.role === 'wash') return;
     const k = p.k ?? 0, up = (p.look3 ?? 0) * k, el = clamp(up, -0.5, 0.6), h = p.tall, y = (0.62 + 0.36 * k) * h, z = 0.3 + 0.1 * k;
     // 舉起來的時候繞著脖子抬
     const ny = 0.86 * h, dy = (y - ny) * Math.cos(el) + z * Math.sin(el), dz = z * Math.cos(el) - (y - ny) * Math.sin(el);
-    if (this.held < this.cams.instanceMatrix.count) this.cams.setMatrixAt(this.held++, _m.compose(_a.set(0, ny + dy, dz), _q.setFromEuler(_e.set(-clamp(up, -0.5, 0.9) + 0.5 * (1 - k), 0, 0)), ONE).premultiply(M));
+    return this.grip(_m.compose(_a.set(0, ny + dy, dz), _q.setFromEuler(_e.set(-clamp(up, -0.5, 0.9) + 0.5 * (1 - k), 0, 0)), ONE).premultiply(M));
   }
+  // 多擺一台木頭相機（鏡頭朝 +z）。合照也借這一種（leyuan-hug.js）
+  grip(M) { if (this.held < this.cams.instanceMatrix.count) this.cams.setMatrixAt(this.held++, M); return M; }
   // 玩家拍到一張跟得準的：旁邊最近的那個人轉過來點點頭。at 球上的座標
   cheer(at) {
     this.me = at.clone();

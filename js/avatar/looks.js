@@ -119,7 +119,7 @@ export const OPTIONS = {
   botPat: [['plain', '素面'], ['stripe', '條紋'], ['dot', '點點'], ['band', '一條線']],
   outer: [['none', '不穿'], ['cape', '披風'], ['cloak', '斗篷'], ['vest', '背心'], ['blazer', '西裝外套'], ['raincoat', '雨衣'], ['apron', '圍裙'], ['haori', '羽織'], ['mino', '蓑衣']],
   shoes: [['boots', '靴子'], ['bare', '赤腳'], ['sneakers', '運動鞋'], ['slippers', '藍白拖'], ['rainboots', '雨鞋'], ['heels', '高跟鞋'], ['ballet', '芭蕾舞鞋'], ['clown', '小丑鞋'], ['geta', '木屐'], ['odd', '只有一隻']],
-  one: [['none', '不穿'], ['dino', '恐龍裝'], ['panda', '熊貓裝'], ['banana', '香蕉裝'], ['astronaut', '太空衣'], ['yukata', '浴衣'], ['fur', '光溜溜'], ['bluedot', 'BLUEDOT 太空衣']],
+  one: [['none', '不穿'], ['dino', '恐龍裝'], ['panda', '熊貓裝'], ['banana', '香蕉裝'], ['astronaut', '太空衣'], ['yukata', '浴衣'], ['fur', '光溜溜'], ['bluedot', 'BLUEDOT 太空衣'], ['mole', '小坑的布偶裝']],
   neck: [['scarf', '圍巾'], ['none', '沒有'], ['tie', '領帶'], ['bowtie', '領結'], ['necklace', '項鍊'], ['lei', '花環'], ['bell', '鈴鐺'], ['towel', '毛巾']],
   back: [['pouch', '腰包'], ['none', '沒有'], ['backpack', '背包'], ['schoolbag', '書包'], ['satchel', '郵差包'], ['guitar', '吉他'], ['sword', '大劍'], ['quiver', '箭筒'], ['wingA', '天使翅膀'], ['wingB', '蝙蝠翅膀'], ['wingC', '蝴蝶翅膀'], ['tail', '尾巴'], ['shell', '龜殼'], ['shield', '圓盾'], ['kite', '騎士盾'], ['bowpack', '弓和箭筒'], ['fishpouch', '魚皮袋'], ['gembox', '零錢盒'], ['katana', '武士刀'], ['wiki', 'WIKI 書']],
   // 右手拿的東西。左手留著拿點心，之後探索世界撿東西也用左手
@@ -165,6 +165,7 @@ export const GIFTS = {
   // 背的配件，一幕劇、報社給的（以前想過當錢袋升級，2026-11-11 改成錢包固定十顆、子夜補滿，這兩個只是背在身上）
   purse7: { hint: '海市　跟著漁火走到最後', items: [['back', 'fishpouch']] },         // 漁火演完（haishi-acts.js）
   purse10: { hint: '自己拍的照片登上星潮報頭版', items: [['back', 'gembox']] },        // 頭版、號外（vendors.js 的編輯）
+  mole: { hint: '樂園　四個顏色的章蓋在同一張照片　再帶去地心', items: [['one', 'mole']] },   // 礦車繞過金、下了車（zones/leyuan/leyuan-stamp.js）
   // 爛熊、BLUEDOT 原本在這裡（專屬連結 #gift=），2026-12-07 改成每個人都選得到的特殊種族（RACES 的 special），連結刪了；ids.js 的編號照留
 };
 // 特殊種族在鏡子裡選了，換上這一套（creator.js）。爛熊：光溜溜、什麼都不戴；BLUEDOT：插畫裡那一身，太空衣、珊瑚粉圍巾（CLOTH 第 35 色）、右手手槍、左腋 WIKI 書
@@ -231,7 +232,7 @@ export const sameOutfit = (a, b) => !!a && !!b && wornKey(a) === wornKey(b);
 // 帽子顏色只套在這幾種帽子上，其他帽子有自己的顏色
 export const TINTED_HATS = ['wizard', 'propeller', 'party'];
 // 連身裝裡有頭套或頭盔的，穿了就不戴帽子
-export const HOODED = ['dino', 'panda', 'banana', 'astronaut'];
+export const HOODED = ['dino', 'panda', 'banana', 'astronaut', 'mole'];
 
 // 滑桿：0 到 10，[代號, 名字, 預設]
 export const SLIDERS = [['head', '頭的大小', 5], ['tall', '身高', 5], ['fat', '胖瘦', 5], ['eyeSize', '眼睛大小', 5], ['eyeGap', '眼距', 5], ['eyeOdd', '大小眼', 0], ['faceY', '五官高低', 5]];
